@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.13
+// @version      0.34.14
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -12,6 +12,18 @@
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
+
+// ---------- Changelog ----------
+// The release notes and the "Latest changes" part of the README are taken from this block.
+// Newest version first; one "// - ..." line per change.
+//
+// 0.34.14
+// - The README (version, settings table and latest changes) is now updated automatically with every release
+// 0.34.13
+// - The ground status list shows NSTS, STUP, PUSH, TAXI and DEPA; ALU is left out
+// 0.34.12
+// - First public release
+// ---------- End changelog ----------
 
 (function () {
   'use strict';

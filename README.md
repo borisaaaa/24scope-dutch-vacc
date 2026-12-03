@@ -5,11 +5,23 @@ A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) lo
 **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
+Current version: **0.34.14**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.14**
+
+- The README (version, settings table and latest changes) is now updated automatically with every release
+
+**0.34.13**
+
+- The ground status list shows NSTS, STUP, PUSH, TAXI and DEPA; ALU is left out
+
+**0.34.12**
+
+- First public release
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -83,6 +95,51 @@ All settings are at the top of the script, in the block that starts with `const 
 This table is generated from the script with every release, so it always matches the current version.
 
 <!-- auto:settings -->
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `tagStyle` | `'dutch'` | 'dutch' (Dutch vACC EuroScope layout) or null (24Scope's own layout) |
+| `assumedColor` | `'#ACE8C0'` | tags you have assumed (inside your FIR); null keeps the 24Scope colour |
+| `unassumedInFirColor` | `'#FFFFFF'` | tags inside your FIR that you have not assumed; outside your FIR keeps the 24Scope green |
+| `sectorItemColor` | `'#E8E8E8'` | white next-sector / frequency item on line 1 |
+| `selectedBox` | `true` | EuroScope style: a thin box (in the tag colour) around the tag of the SELECTED aircraft; a hovered tag gets no box and no grey background |
+| `hoverBlipColor` | `'#FFFFFF'` | the position symbol and history dots of the tag under the cursor light up in this colour; null = no change |
+| `hoverLingerMs` | `600` | the hovered (detailed) tag stays this long after the cursor leaves it |
+| `sectorLines` | `{ color: '#4D6948', dash: [6, 5] }` | dashed sector lines; null keeps the 24Scope white lines |
+| `transitionAltFt` | `3000` | a cleared level below this shows as an altitude (A015) instead of a flight level (015) |
+| `clam` | `false` | CLAM (cleared-level) warning in the tag; set true to turn it on |
+| `clamColor` | `'#F2E04A'` | yellow CLAM warning |
+| `clamThresholdFt` | `300` | CLAM when this far from the cleared level and not moving towards it |
+| `installTheme` | `true` | add the "Dutch vACC" colour theme to 24Scope's theme list |
+| `selectThemeOnce` | `true` | switch to that theme the first time (you can change it again in 24Scope) |
+| `euroscopeWindows` | `true` | EuroScope-style list windows, and the tag lists / menus in the TopSky colours |
+| `callsignMenuRightClickOnly` | `true` | the aircraft menu opens with a RIGHT click on the callsign only; a left-click does nothing, so double-clicking a ground callsign just expands the tag |
+| `callsignMenuMore` | `true` | aircraft menu (right-click the callsign) as in EuroScope: the main actions, then a "More" row that opens the rest when you hover it |
+| `callsignMenuMoreItems` | `['STAR', 'XFL', 'ARC', 'Status', 'Stand', 'Runway', 'SID', 'Scratchpad', 'Flight plan']` | Items of the aircraft menu that go under "More" (24Scope's own labels); everything else stays on top. |
+| `callsignMenuLabels` | `{ 'Scratchpad': 'RMK', 'Flight plan': 'FPL', 'Mark': 'Highlight', 'Unmark': 'Highlight' }` | Shorter EuroScope names for some items (24Scope label -> shown label). |
+| `remarkDot` | `true` | show a remark with a leading dot (.B35) instead of 24Scope's slash (/B35), in the tags and in the lists |
+| `tagPlaceholders` | `false` | false: the empty XFL / ARC / STAR / RMK items are NOT shown in the hovered tag (set them from the aircraft menu, under More); true: show them in the tag as 24Scope does |
+| `popupRows` | `15` | rows in 24Scope's tag lists and menus before they scroll (24Scope: 9) |
+| `groundTags` | `true` | EuroScope EHAM-style ground tags: callsign only, double-click the callsign to expand (see buildGround) |
+| `groundDepColor` | `'#51A8FF'` | departures on the ground: blue callsign |
+| `groundArrColor` | `'#F2D35E'` | arrivals on the ground: yellow callsign |
+| `groundTextColor` | `'#FFFFFF'` | rest of a ground tag |
+| `groundStatusLabels` | `{ SU: 'STUP', PB: 'PUSH', TX: 'TAXI', DEP: 'DEPA' }` | Names shown for 24Scope's ground statuses (the value sent to other controllers stays 24Scope's own). |
+| `groundStatusNone` | `'NSTS'` | name of the "no status" choice in the STS list (24Scope: Clear) |
+| `groundStatusHidden` | `['ALU']` | 24Scope statuses left out of the lists (still shown when an aircraft already has one) |
+| `groundIconColor` | `'#FFFFFF'` | aircraft icons on the ground (turn on 'aircraft icons' in 24Scope's radar settings) |
+| `ctlColor` | `'#35D07F'` | green CTL (cleared to land) in the tag |
+| `lndColor` | `'#8A968F'` | grey LND item in the hovered tag; click it to clear the aircraft to land |
+| `headingTool` | `(several values, see the script)` | Heading line (double-click on a blip) in color, QDM / measuring line (double-click on the map) in qdmColor. Crosshair = TopSky-style black plus with a thin white rim and slightly rounded tips. |
+| `headingHold` | `true` | hold the left mouse button on the AHDG field: on a heading the extended heading line, otherwise 24Scope's own route display (the one Ctrl shows) |
+| `headingHoldColor` | `null` | colour of that line; null = the same green as the radar track lines |
+| `headingHoldAssignedWidth` | `1.5` | thickness of the solid assigned-heading (AHDG) line |
+| `headingHoldTolerance` | `5` | degrees: hide the dashed flown-heading line once it is this close to the assigned heading |
+| `valueListRightClickOnly` | `true` | the CFL / ASP / AHD / ARC / XFL lists open with the RIGHT mouse button only; a left-click on those items does nothing (dragging the heading for a vector still works) |
+| `previewAssume` | `true` | observer-only VISUAL preview: left-click a callsign to show its tag as assumed (mint + full layout) or back to unassumed. Sends nothing to the server. |
+| `observerMenus` | `true` | show the right-click aircraft menu (assume / vector / direct-to ...) even as observer; its Assume drives the preview, nothing is sent to the server. |
+| `keybinds` | `true` | keyboard shortcuts while the cursor is over a tag |
+| `keyAssume` | `['a', 'tab']` | hover a tag + press to toggle preview-assume (mint / white) |
+| `keyFlightplan` | `['f']` | hover a tag + press to open its flightplan window (experimental) |
 <!-- /auto:settings -->
 
 An update replaces the whole file, so settings you changed go back to their defaults. Note your changes before you update.
