@@ -1,0 +1,46 @@
+# Creates a GitHub release automatically whenever a new version of the script lands on main.
+# The version is read from the "// @version" line of the script; a version that already has a release is skipped.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ['24scope-topsky-tags.user.js']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version from the script
+        id: v
+        run: |
+          VERSION=$(grep -m1 -E '^// @version' 24scope-topsky-tags.user.js | awk '{print $3}')
+          if [ -z "$VERSION" ]; then echo "No @version line found"; exit 1; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create the release if this version has none yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, nothing to do."
+            exit 0
+          fi
+          ASSET="24scope Dutch vACC v$VERSION.user.js"
+          cp 24scope-topsky-tags.user.js "$ASSET"
+          gh release create "$TAG" "$ASSET" \
+            --target "$GITHUB_SHA" \
+            --title "24scope Dutch vACC v$VERSION" \
+            --notes "Dutch vACC style userscript for 24Scope, version $VERSION.
+
+          Install or update: open the attached file with Tampermonkey, or use the install link in the README. Tampermonkey also updates the script by itself.
+
+          Found a bug? Contact @boris020."
