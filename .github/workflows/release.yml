@@ -1,10 +1,14 @@
-# Publishes a new version of the script.
+# Publishes a new version of the script and keeps the README in step with it.
 #
 # Upload the script to the repository under either name:
 #   - "24scope Dutch vACC v<version>.user.js"  (the name the file is handed out with), or
 #   - "24scope-topsky-tags.user.js"            (the fixed name the install link and the updates use)
-# A versioned upload is copied over the fixed file and then removed, so the install link always
-# serves the newest version. After that a release is created for the version, unless it already exists.
+# The workflow then:
+#   1. copies a versioned upload over the fixed file and removes the versioned one;
+#   2. rewrites the marked parts of README.md from the script: the version, the settings table
+#      (from the SETTINGS block) and the latest changes (from the Changelog block);
+#   3. creates a release for the version, with the changes of that version as its notes,
+#      unless that release already exists.
 name: Release
 
 on:
@@ -30,29 +34,86 @@ jobs:
             echo "Found versioned upload: $NEWEST"
             cp "$NEWEST" "$FIXED"
             git rm -q --ignore-unmatch "24scope Dutch vACC v"*.user.js
-            git add "$FIXED"
-            if ! git diff --cached --quiet; then
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git commit -q -m "Publish $NEWEST as $FIXED"
-              git push
-            fi
           else
             echo "No versioned upload, using $FIXED as it is."
           fi
 
-      - name: Read the version from the script
-        id: v
+      - name: Update the README from the script
         run: |
-          VERSION=$(grep -m1 -E '^// @version' 24scope-topsky-tags.user.js | awk '{print $3}')
-          if [ -z "$VERSION" ]; then echo "No @version line found"; exit 1; fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import re, sys
+          SCRIPT, README = "24scope-topsky-tags.user.js", "README.md"
+          src = open(SCRIPT, encoding="utf-8").read()
+          version = re.search(r"^// @version\s+(\S+)", src, re.M).group(1)
+
+          # Changelog block -> {version: [changes]}
+          log, cur = {}, None
+          m = re.search(r"// -+ Changelog -+\n(.*?)// -+ End changelog -+", src, re.S)
+          for line in (m.group(1).splitlines() if m else []):
+              t = line[2:].strip() if line.startswith("//") else ""
+              if re.fullmatch(r"\d+(\.\d+)+", t): cur = t; log[cur] = []
+              elif t.startswith("- ") and cur: log[cur].append(t[2:].strip())
+
+          # SETTINGS block -> rows (top-level "key: value, // comment" lines only)
+          rows, depth, above = [], 0, ""
+          body = re.search(r"const SETTINGS = \{\n(.*?)\n  \};", src, re.S).group(1)
+          for line in body.splitlines():
+              if depth:
+                  depth += line.count("{") - line.count("}")
+                  continue
+              mm = re.match(r"^    (\w+): (.*)$", line)
+              if not mm:
+                  cm = re.match(r"^    //\s?(.*)$", line)
+                  above = (above + " " + cm.group(1).strip()).strip() if cm else ""
+                  continue
+              key, rest = mm.group(1), mm.group(2)
+              cm = re.search(r"\s//\s?(.*)$", rest)
+              comment = cm.group(1).strip() if cm else above
+              above = ""
+              value = (rest[:cm.start()] if cm else rest).strip().rstrip(",").strip()
+              opened = value.count("{") - value.count("}")
+              if opened > 0: depth = opened; value = "(several values, see the script)"
+              cell = lambda x: x.replace("|", "\\|")
+              rows.append("| `%s` | `%s` | %s |" % (key, cell(value), cell(comment)))
+          settings = "| Setting | Default | What it does |\n| --- | --- | --- |\n" + "\n".join(rows)
+
+          changes = "\n\n".join("**%s**\n\n%s" % (v, "\n".join("- " + c for c in cs)) for v, cs in list(log.items())[:5] if cs)
+          notes = "\n".join("- " + c for c in log.get(version, [])) or "- Maintenance update"
+          open("release_notes.md", "w", encoding="utf-8").write(notes + "\n")
+
+          readme = open(README, encoding="utf-8").read()
+          def put(name, text):
+              global readme
+              pat = re.compile(r"(<!-- auto:%s -->).*?(<!-- /auto:%s -->)" % (name, name), re.S)
+              if not pat.search(readme): print("README has no auto:%s part, left as it is" % name); return
+              readme = pat.sub(lambda g: g.group(1) + "\n" + text + "\n" + g.group(2), readme)
+          put("version", "Current version: **%s**" % version)
+          put("settings", settings)
+          put("changelog", changes or "No changes listed.")
+          open(README, "w", encoding="utf-8").write(readme)
+          print("README updated for", version)
+          PY
+
+      - name: Commit the published script and the README
+        run: |
+          git add -A -- 24scope-topsky-tags.user.js README.md
+          git add -u
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            VERSION=$(grep -m1 -E '^// @version' 24scope-topsky-tags.user.js | awk '{print $3}')
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "Publish version $VERSION and update the README"
+            git push
+          fi
 
       - name: Create the release if this version has none yet
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.v.outputs.version }}
         run: |
+          VERSION=$(grep -m1 -E '^// @version' 24scope-topsky-tags.user.js | awk '{print $3}')
+          if [ -z "$VERSION" ]; then echo "No @version line found"; exit 1; fi
           TAG="v$VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists, nothing to do."
@@ -60,11 +121,18 @@ jobs:
           fi
           ASSET="24scope Dutch vACC v$VERSION.user.js"
           cp 24scope-topsky-tags.user.js "$ASSET"
+          {
+            echo "Dutch vACC style userscript for 24Scope, version $VERSION."
+            echo
+            echo "## Changes"
+            echo
+            cat release_notes.md
+            echo
+            echo "Install or update: open the attached file with Tampermonkey, or use the install link in the README. Tampermonkey also updates the script by itself."
+            echo
+            echo "Found a bug? Contact @boris020."
+          } > notes_full.md
           gh release create "$TAG" "$ASSET" \
             --target "$(git rev-parse HEAD)" \
             --title "24scope Dutch vACC v$VERSION" \
-            --notes "Dutch vACC style userscript for 24Scope, version $VERSION.
-
-          Install or update: open the attached file with Tampermonkey, or use the install link in the README. Tampermonkey also updates the script by itself.
-
-          Found a bug? Contact @boris020."
+            --notes-file notes_full.md
