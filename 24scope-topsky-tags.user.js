@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.19
+// @version      0.34.20
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.20
+// - Own font on the radar: drawn narrower (customFontWidth 0.8) and on whole pixels, closer to EuroScope
 // 0.34.19
 // - Ground tag text 1.15 times the tag font size (was 1.25)
 // 0.34.18
@@ -53,6 +55,8 @@
     clamColor: '#F2E04A',         // yellow CLAM warning
     clamThresholdFt: 300,         // CLAM when this far from the cleared level and not moving towards it
     customFont: true,             // drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font
+    customFontWidth: 0.8,         // radar text in your own font is drawn this much narrower, closer to how EuroScope draws it (1 = as the font is)
+    customFontSharp: true,        // radar text in your own font is put on whole pixels, which makes it sharper
     installTheme: true,           // add the "Dutch vACC" colour theme to 24Scope's theme list
     selectThemeOnce: true,        // switch to that theme the first time (you can change it again in 24Scope)
     euroscopeWindows: true,       // EuroScope-style list windows, and the tag lists / menus in the TopSky colours
@@ -846,13 +850,46 @@
       req.onerror = () => fail(req.error);
     });
   }
-  let fontFace = null;
+  let fontFace = null, fontOn = false;
+  // Radar text in the own font: narrower (customFontWidth) and on whole pixels (customFontSharp).
+  // measureText is scaled the same way, so 24Scope lays tags out and hit-tests them on the narrower text.
+  function setupFontDrawing() {
+    const sx = Number(SETTINGS.customFontWidth) || 1, snap = !!SETTINGS.customFontSharp;
+    if ((sx === 1 && !snap) || window.__dutchFontDraw) return;
+    window.__dutchFontDraw = true;
+    const P = CanvasRenderingContext2D.prototype, measure = P.measureText, fill = P.fillText;
+    const ours = (c) => fontOn && String(c.font).indexOf(FONT_FAMILY) >= 0;
+    const KEYS = ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight', 'actualBoundingBoxAscent', 'actualBoundingBoxDescent',
+      'fontBoundingBoxAscent', 'fontBoundingBoxDescent', 'emHeightAscent', 'emHeightDescent', 'alphabeticBaseline', 'hangingBaseline', 'ideographicBaseline'];
+    P.measureText = function (text) {
+      const m = measure.call(this, text);
+      if (sx === 1 || !ours(this)) return m;
+      const o = {};
+      for (const k of KEYS) o[k] = m[k];
+      o.width = m.width * sx;
+      o.actualBoundingBoxLeft = m.actualBoundingBoxLeft * sx;
+      o.actualBoundingBoxRight = m.actualBoundingBoxRight * sx;
+      return o;
+    };
+    P.fillText = function (text, x, y, maxWidth) {
+      if (!ours(this)) return fill.apply(this, arguments);
+      if (snap) { x = Math.round(x); y = Math.round(y); }
+      const rest = maxWidth === undefined ? [] : [maxWidth / sx];
+      if (sx === 1) return fill.call(this, text, x, y, ...rest);
+      this.save();
+      this.translate(x, y);
+      this.scale(sx, 1);
+      fill.call(this, text, 0, 0, ...rest);
+      this.restore();
+    };
+  }
   async function applyFont(data) {
     const face = new FontFace(FONT_FAMILY, data);
     await face.load();                                   // throws when the file is not a usable font
     if (fontFace) document.fonts.delete(fontFace);
     document.fonts.add(face);
     fontFace = face;
+    fontOn = true;
     document.documentElement.setAttribute('data-es-font', '');
   }
   function toast(text) {
@@ -868,6 +905,7 @@
   function setupFont() {
     if (!SETTINGS.customFont || window.__dutchFont) return;
     window.__dutchFont = true;
+    setupFontDrawing();
     fontStored().then((v) => { if (v && v.data) return applyFont(v.data); })
       .catch((e) => console.warn('[Dutch tags] stored font could not be loaded', e));
     const fontFile = (f) => f && /\.(ttf|otf|woff2?)$/i.test(f.name || '');
