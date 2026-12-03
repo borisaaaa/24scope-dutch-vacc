@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.21
+// @version      0.34.22
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.22
+// - Own font on the radar: edges in between soft and hard by default (customFontCrisp 0.5, 1 = hard pixels)
 // 0.34.21
 // - Own font on the radar: hard pixel edges like EuroScope (setting customFontCrisp)
 // 0.34.20
@@ -59,8 +61,8 @@
     customFont: true,             // drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font
     customFontWidth: 0.8,         // radar text in your own font is drawn this much narrower, closer to how EuroScope draws it (1 = as the font is)
     customFontSharp: true,        // radar text in your own font is put on whole pixels, which makes it sharper
-    customFontCrisp: true,        // radar text in your own font gets hard pixel edges instead of the browser's soft ones, like EuroScope (false = soft edges)
-    customFontCrispLevel: 0.42,   // how much of a pixel the letter must cover to be drawn when crisp (lower = bolder letters)
+    customFontCrisp: 0.5,         // edges of radar text in your own font: 0 = soft (browser), 1 = hard pixels like EuroScope, in between = sharper but smooth
+    customFontCrispLevel: 0.42,   // the middle of the edge: how much of a pixel the letter must cover to count as letter (lower = bolder letters)
     installTheme: true,           // add the "Dutch vACC" colour theme to 24Scope's theme list
     selectThemeOnce: true,        // switch to that theme the first time (you can change it again in 24Scope)
     euroscopeWindows: true,       // EuroScope-style list windows, and the tag lists / menus in the TopSky colours
@@ -877,7 +879,13 @@
     };
     // Crisp text: each text is drawn once on a small canvas, every pixel is made either fully on or off,
     // and that picture is reused for as long as the text, font and colour stay the same.
-    const crisp = !!SETTINGS.customFontCrisp, level = Math.round(255 * (Number(SETTINGS.customFontCrispLevel) || 0.42));
+    // customFontCrisp: true = 1, false = 0, or a number from 0 to 1. The soft edge of each letter is made steeper:
+    // pixels below lo disappear, pixels above hi become solid, the ones in between keep a smooth step.
+    const strength = Math.max(0, Math.min(1, SETTINGS.customFontCrisp === true ? 1 : Number(SETTINGS.customFontCrisp) || 0));
+    const crisp = strength > 0, mid = Number(SETTINGS.customFontCrispLevel) || 0.42;
+    const lo = 255 * mid * strength, hi = 255 * (mid + (1 - mid) * (1 - strength));
+    const curve = new Uint8ClampedArray(256);
+    for (let a = 0; a < 256; a++) curve[a] = hi <= lo ? (a >= lo ? 255 : 0) : Math.round(Math.max(0, Math.min(1, (a - lo) / (hi - lo))) * 255);
     const cache = new Map();
     const crispImage = (ctx, text) => {
       const key = ctx.font + '|' + ctx.fillStyle + '|' + ctx.textAlign + '|' + ctx.textBaseline + '|' + text;
@@ -895,7 +903,7 @@
       g.translate(ax, ay); g.scale(sx, 1);
       fill.call(g, text, 0, 0);
       const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
-      for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= level ? 255 : 0;
+      for (let i = 3; i < d.length; i += 4) d[i] = curve[d[i]];
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.putImageData(img, 0, 0);
       hit = { c, ax, ay };
