@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.24
+// @version      0.34.25
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.25
+// - CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign with the list name under it, CA and VA instead of ILS (the tag shows CA / VA)
 // 0.34.24
 // - Own font: airborne tags get softer edges than ground tags (customFontCrispAir 0.2, customFontCrisp 0.5 for the ground)
 // 0.34.23
@@ -79,6 +81,8 @@
     callsignMenuLabels: { 'Scratchpad': 'RMK', 'Flight plan': 'FPL', 'Mark': 'Highlight', 'Unmark': 'Highlight' },
     remarkDot: true,              // show a remark with a leading dot (.B35) instead of 24Scope's slash (/B35), in the tags and in the lists
     tagPlaceholders: false,       // false: the empty XFL / ARC / STAR / RMK items are NOT shown in the hovered tag (set them from the aircraft menu, under More); true: show them in the tag as 24Scope does
+    euroscopeValueLists: true,    // CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign and list name on top, CA / VA instead of ILS at the bottom
+    valueListWidth: 80,           // width of those lists in pixels (24Scope: 130)
     popupRows: 15,                // rows in 24Scope's tag lists and menus before they scroll (24Scope: 9)
     groundTagFontScale: 1.15,     // text of tags on the ground this many times the 24Scope tag font size (Interface > tag font size); 1 = the same size as in the air
     groundTags: true,             // EuroScope EHAM-style ground tags: callsign only, double-click the callsign to expand (see buildGround)
@@ -180,6 +184,17 @@
     .tag-popup .item[data-es-hide], [data-es-hide] { display: none !important; }
     .tag-popup input { background: #2E3337 !important; border: 1px solid #848C92 !important; color: #FFF !important; }
 
+    /* Value lists as in EuroScope: callsign, list name, ▲, values, ▼, then CA / VA / Clear, then the input. */
+    .tag-popup[data-es-values] > .title { order: 0; }
+    .tag-popup[data-es-values] > .es-vlabel { order: 1; flex: 0 0 auto; height: 18px; line-height: 16px; text-align: center;
+      color: #DADDE0; border-top: 1px solid #848C92; }
+    .tag-popup[data-es-values] > .arrow[data-es-up] { order: 2; }
+    .tag-popup[data-es-values] > .item:not(.pinned) { order: 3; }
+    .tag-popup[data-es-values] > .arrow[data-es-down] { order: 4; }
+    .tag-popup[data-es-values] > .pinned { order: 5; }
+    .tag-popup[data-es-values] > input { order: 6; }
+    .tag-popup[data-es-values] .item { padding: 0 2px !important; }
+
     /* Aircraft menu: the main actions, then a "More" row; the rest appears when you hover (or click) More. */
     .tag-popup[data-es-menu] .item { order: 1; }
     .tag-popup[data-es-menu] .es-more { order: 2; cursor: pointer; position: relative; flex: 0 0 auto; height: 18px;
@@ -269,7 +284,11 @@
     used.add('vertical_speed');   // shown as the arrow behind the level
     const row2 = [{ ...(take('altitude') || { id: 'altitude' }), text: levelText(a.altitude) + (vs > 0 ? '↑' : vs < 0 ? '↓' : ' ') }];
     const cfl = take('cleared_altitude');
-    if (cd.clearedForIls && shown(cfl) && !cfl.dim) row2.push(cfl);
+    if (cd.clearedForIls && shown(cfl) && !cfl.dim) {
+      // Cleared for the approach: CA, or VA when it was given with the VA button (24Scope itself says ILS + runway).
+      const mark = (window.__caVa && window.__caVa.get(callsignOf(a))) || 'CA';
+      row2.push({ ...cfl, text: SETTINGS.euroscopeValueLists ? mark : cfl.text, color: SETTINGS.euroscopeValueLists ? undefined : cfl.color });
+    }
     else row2.push({ id: 'cleared_altitude', text: cd.assignedAltitude > 0 ? levelText(cd.assignedAltitude) : 'CFL' });
     // A filled-in item always; 24Scope's empty placeholders (XFL, ARC, STAR, RMK) only with tagPlaceholders on,
     // because they are set from the aircraft menu (More) instead.
@@ -520,6 +539,14 @@
       apply('tag lists: rows',
         /([\w$]+)=0x9,([\w$]+=0x82,[\w$]+=0xb4,[\w$]+=0x12)/,
         (m, v, rest) => `${v}=${JSON.stringify(SETTINGS.popupRows)},${rest}`);
+    }
+
+    // 3h) Narrow value lists (CFL / ASP / AHDG / ARC / XFL / ILS runway), as in EuroScope.
+    if (SETTINGS.euroscopeValueLists && SETTINGS.valueListWidth) {
+      apply('value lists: width',
+        /(([\w$]+)\['kind'\]==='sector'\?[\w$]+:)([\w$]+)(,)/,
+        (m, head, k, normal, comma) =>
+          `${head}(['altitude','speed','heading','rate','exit','ils','coordination']['includes'](${k}['kind'])?${JSON.stringify(SETTINGS.valueListWidth)}:${normal})${comma}`);
     }
 
     // 3b) Ground: aircraft icons in groundIconColor (the tag items carry their own colours).
@@ -993,6 +1020,81 @@
     }, true);
   }
 
+  // ---------- Value lists (CFL / ASP / AHDG / ARC / XFL) as in EuroScope ----------
+  // 24Scope draws the list and handles every click; this only re-arranges what is shown:
+  // callsign on top with the list name under it, the values, then CA / VA (and Clear) at the bottom.
+  // CA is 24Scope's own ILS clearance renamed; VA gives the same clearance and remembers it as VA, so the tag
+  // shows VA. Other controllers see 24Scope's ILS clearance either way.
+  window.__caVa = window.__caVa || new Map();
+  const VALUE_KIND = /^(.*\S)\s+(CFL|ASP|AHD|ARC|XFL)$/;
+  const VALUE_LABEL = { CFL: 'CFL', ASP: 'ASP', AHD: 'AHDG', ARC: 'ARC', XFL: 'XFL' };
+  const isValue = (t) => /^(A\d{2,3}|\d{2,3}|FL\d{2,3}|R\d{1,2})$/.test(t);
+  function valueList(popup, info) {
+    const flag = (el, name, on) => { if (el.hasAttribute(name) !== on) { if (on) el.setAttribute(name, ''); else el.removeAttribute(name); } };
+    const span = popup.querySelector(':scope > .title span');
+    const listItems = info.filter((i) => !i.b.classList.contains('pinned'));
+    const on = listItems.filter((i) => isValue(i.text)).length >= 3;
+    let label = popup.querySelector(':scope > .es-vlabel');
+    let va = popup.querySelector(':scope > .es-va');
+    if (!on) {
+      flag(popup, 'data-es-values', false);
+      if (label) label.remove();
+      if (va) va.remove();
+      return;
+    }
+    flag(popup, 'data-es-values', true);
+    // Title: callsign on top, the list name on its own line under it.
+    const m = span && VALUE_KIND.exec((span.textContent || '').trim());
+    if (m) {
+      span.textContent = m[1];
+      popup.__esCallsign = m[1];
+      if (!label) { label = document.createElement('div'); label.className = 'es-vlabel'; popup.appendChild(label); }
+      label.textContent = VALUE_LABEL[m[2]] || m[2];
+    }
+    const callsign = popup.__esCallsign || (span ? span.textContent.trim() : '');
+    // Scroll arrows: the one before the first value goes above the values, the other one below.
+    const first = listItems[0] && listItems[0].b;
+    for (const ar of popup.querySelectorAll(':scope > .arrow')) {
+      const up = !!first && !!(ar.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
+      flag(ar, 'data-es-up', up); flag(ar, 'data-es-down', !up);
+    }
+    // CA instead of ILS (still 24Scope's own button and click), VA next to it.
+    let ca = null;
+    for (const i of info) {
+      if (!i.b.classList.contains('pinned')) continue;
+      const orig = i.b.__esLabel || i.text;
+      if (/^ILS\b/.test(orig)) {
+        if (!i.b.__esLabel) i.b.__esLabel = orig;
+        if (i.text !== 'CA') i.span.textContent = 'CA';
+        ca = i.b;
+        if (!i.b.__esCaHook) {
+          i.b.__esCaHook = true;
+          i.b.addEventListener('click', () => { if (!popup.__esVa) window.__caVa.set(callsign, 'CA'); popup.__esVa = false; }, true);
+        }
+      } else if (orig === 'Clear' && !i.b.__esClearHook) {
+        i.b.__esClearHook = true;
+        i.b.addEventListener('click', () => window.__caVa.delete(popup.__esCallsign || ''), true);
+      }
+    }
+    if (!ca) { if (va) va.remove(); return; }
+    if (!va) {
+      va = document.createElement('button');
+      va.type = 'button';
+      va.className = 'item pinned es-va';
+      va.innerHTML = '<span>VA</span>';
+      va.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const target = popup.querySelector(':scope > button.pinned:not(.es-va)[data-es-ca]') || ca;
+        window.__caVa.set(popup.__esCallsign || callsign, 'VA');
+        popup.__esVa = true;
+        target.click();
+      });
+      va.addEventListener('pointerdown', (e) => e.stopPropagation());
+    }
+    ca.setAttribute('data-es-ca', '');
+    if (ca.nextElementSibling !== va) ca.insertAdjacentElement('afterend', va);
+  }
+
   // ---------- Aircraft menu with a "More" row (EuroScope style) ----------
   // 24Scope draws the menu itself (and keeps handling the clicks); this only re-arranges what is shown:
   // the items listed in callsignMenuMoreItems are tucked away under a "More" row.
@@ -1009,6 +1111,7 @@
         const original = b.__esLabel || text;
         return { b, span, text, original };
       });
+      if (SETTINGS.euroscopeValueLists) valueList(popup, info);
       // Ground status list (title "... STS"): EuroScope names. Only the shown text changes.
       const title = ((popup.querySelector('.title span') || {}).textContent || '').trim();
       if (/ STS$/.test(title) && window.__stsLabels) {

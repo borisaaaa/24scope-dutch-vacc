@@ -2,15 +2,19 @@
 
 A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) look and behave like the Dutch vACC EuroScope profile.
 
-**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.24)** (you need Tampermonkey first, see below)
+**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.25)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.24**
+Current version: **0.34.25**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.25**
+
+- CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign with the list name under it, CA and VA instead of ILS (the tag shows CA / VA)
+
 **0.34.24**
 
 - Own font: airborne tags get softer edges than ground tags (customFontCrispAir 0.2, customFontCrisp 0.5 for the ground)
@@ -26,10 +30,6 @@ Current version: **0.34.24**
 **0.34.21**
 
 - Own font on the radar: hard pixel edges like EuroScope (setting customFontCrisp)
-
-**0.34.20**
-
-- Own font on the radar: drawn narrower (customFontWidth 0.8) and on whole pixels, closer to EuroScope
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -55,7 +55,7 @@ The script is made by boris020, not by the 24Scope developers. 24Scope changes o
 
 1. Install Tampermonkey from https://www.tampermonkey.net or from the extension store of your browser.
 2. Chrome and Edge only: allow Tampermonkey to run scripts. Open the extensions page (`chrome://extensions` or `edge://extensions`), open the details of Tampermonkey and switch on **Allow user scripts**. If you do not see that switch, switch on **Developer mode** at the top of the extensions page instead. Without this step the script is installed but never runs.
-3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.24)**. Tampermonkey opens a page with the script name and version.
+3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.25)**. Tampermonkey opens a page with the script name and version.
 4. Click **Install**.
 5. Open https://24scope.zedruc.net, or reload the tab if it was already open.
 
@@ -142,6 +142,8 @@ This table is generated from the script with every release, so it always matches
 | `callsignMenuLabels` | `{ 'Scratchpad': 'RMK', 'Flight plan': 'FPL', 'Mark': 'Highlight', 'Unmark': 'Highlight' }` | Shorter EuroScope names for some items (24Scope label -> shown label). |
 | `remarkDot` | `true` | show a remark with a leading dot (.B35) instead of 24Scope's slash (/B35), in the tags and in the lists |
 | `tagPlaceholders` | `false` | false: the empty XFL / ARC / STAR / RMK items are NOT shown in the hovered tag (set them from the aircraft menu, under More); true: show them in the tag as 24Scope does |
+| `euroscopeValueLists` | `true` | CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign and list name on top, CA / VA instead of ILS at the bottom |
+| `valueListWidth` | `80` | width of those lists in pixels (24Scope: 130) |
 | `popupRows` | `15` | rows in 24Scope's tag lists and menus before they scroll (24Scope: 9) |
 | `groundTagFontScale` | `1.15` | text of tags on the ground this many times the 24Scope tag font size (Interface > tag font size); 1 = the same size as in the air |
 | `groundTags` | `true` | EuroScope EHAM-style ground tags: callsign only, double-click the callsign to expand (see buildGround) |
