@@ -4,6 +4,16 @@ A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) lo
 
 **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js)** (you need Tampermonkey first, see below)
 
+<!-- auto:version -->
+<!-- /auto:version -->
+
+## Latest changes
+
+<!-- auto:changelog -->
+<!-- /auto:changelog -->
+
+Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
+
 ## What this is
 
 It is a userscript: a small file that your browser runs on top of the 24Scope page. It changes how things are shown and how the mouse works on tags. It does not change what 24Scope sends to the server, with one exception that only applies to observers: the preview described under Using it stays on your own screen.
@@ -70,17 +80,10 @@ All settings are at the top of the script, in the block that starts with `const 
 2. Change a value, for example `true` to `false`.
 3. Press Ctrl+S to save, then reload 24Scope.
 
-| Setting | Default | What it controls |
-| --- | --- | --- |
-| `tagStyle` | `'dutch'` | Dutch tag layout. `null` keeps the 24Scope layout |
-| `groundTags` | `true` | EuroScope style ground tags |
-| `valueListRightClickOnly` | `true` | Value lists open with the right button only |
-| `callsignMenuRightClickOnly` | `true` | Aircraft menu opens with the right button only |
-| `callsignMenuMoreItems` | list | Which menu items sit under More |
-| `groundStatusLabels` | STUP, PUSH, TAXI, DEPA | Names shown for the ground statuses |
-| `remarkDot` | `true` | A remark starts with a dot instead of a slash |
-| `previewAssume` | `true` | The observer preview |
-| `installTheme` | `true` | Adds the Dutch vACC colour theme |
+This table is generated from the script with every release, so it always matches the current version.
+
+<!-- auto:settings -->
+<!-- /auto:settings -->
 
 An update replaces the whole file, so settings you changed go back to their defaults. Note your changes before you update.
 
@@ -105,3 +108,7 @@ An update replaces the whole file, so settings you changed go back to their defa
 ## Found a bug?
 
 Contact **@boris020**. Include what you did, what happened, and the lines from the patch report in the Console if any of them say `FAILED`. A screenshot helps.
+
+## Credits
+
+Made by boris020, built with Claude (Anthropic).
