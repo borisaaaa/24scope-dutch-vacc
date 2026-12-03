@@ -6,7 +6,8 @@
 # The workflow then:
 #   1. copies a versioned upload over the fixed file and removes the versioned one;
 #   2. rewrites the marked parts of README.md from the script: the version, the settings table
-#      (from the SETTINGS block) and the latest changes (from the Changelog block);
+#      (from the SETTINGS block), the latest changes (from the Changelog block) and the install
+#      links, which get the version behind them so they never serve an old cached copy;
 #   3. creates a release for the version, with the changes of that version as its notes,
 #      unless that release already exists.
 name: Release
@@ -90,6 +91,10 @@ jobs:
           put("version", "Current version: **%s**" % version)
           put("settings", settings)
           put("changelog", changes or "No changes listed.")
+          # Install links: a "?v=<version>" behind the address gives every version its own address, so nobody
+          # gets an old copy that GitHub or the browser still keeps (the plain address is cached for 5 minutes).
+          readme = re.sub(r"https://raw\.githubusercontent\.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags\.user\.js(\?v=[\w.\-]*)?",
+                          "https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=" + version, readme)
           open(README, "w", encoding="utf-8").write(readme)
           print("README updated for", version)
           PY
