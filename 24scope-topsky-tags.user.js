@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.12
+// @version      0.34.13
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -48,6 +48,8 @@
     groundTextColor: '#FFFFFF',   // rest of a ground tag
     // Names shown for 24Scope's ground statuses (the value sent to other controllers stays 24Scope's own).
     groundStatusLabels: { SU: 'STUP', PB: 'PUSH', TX: 'TAXI', DEP: 'DEPA' },
+    groundStatusNone: 'NSTS',     // name of the "no status" choice in the STS list (24Scope: Clear)
+    groundStatusHidden: ['ALU'],  // 24Scope statuses left out of the lists (still shown when an aircraft already has one)
     groundIconColor: '#FFFFFF',   // aircraft icons on the ground (turn on 'aircraft icons' in 24Scope's radar settings)
     ctlColor: '#35D07F',          // green CTL (cleared to land) in the tag
     lndColor: '#8A968F',          // grey LND item in the hovered tag; click it to clear the aircraft to land
@@ -131,6 +133,7 @@
       text-align: center !important; gap: 6px; }
     .tag-popup .item.current, .tag-popup .item[data-es-on] { background: #C9CDD0 !important; color: #1B1E20 !important; }
     .tag-popup .item:hover, .tag-popup .item.active, .tag-popup .arrow:hover { background: #C9CDD0 !important; color: #1B1E20 !important; }
+    .tag-popup .item[data-es-hide] { display: none !important; }
     .tag-popup input { background: #2E3337 !important; border: 1px solid #848C92 !important; color: #FFF !important; }
 
     /* Aircraft menu: the main actions, then a "More" row; the rest appears when you hover (or click) More. */
@@ -690,7 +693,13 @@
       const opts = [...sel.options];
       const texts = opts.map((o) => (o.textContent || '').trim());
       if (keys.filter((k) => texts.includes(k)).length < 2) return;      // not a ground status drop-down
-      opts.forEach((o, i) => { const want = map[texts[i]]; if (want && o.getAttribute('label') !== want) o.setAttribute('label', want); });
+      const hide = SETTINGS.groundStatusHidden || [];
+      opts.forEach((o, i) => {
+        const want = map[texts[i]];
+        if (want && o.getAttribute('label') !== want) o.setAttribute('label', want);
+        const off = hide.includes(texts[i]) && !o.selected;      // a status left out of the list, unless it is the current one
+        if (o.hidden !== off) o.hidden = off;
+      });
     };
     // In case 24Scope uses its own drop-down instead of a <select>: the shown text of its entries.
     const fixDropdown = (dd) => {
@@ -770,7 +779,14 @@
       // Ground status list (title "... STS"): EuroScope names. Only the shown text changes.
       const title = ((popup.querySelector('.title span') || {}).textContent || '').trim();
       if (/ STS$/.test(title) && window.__stsLabels) {
-        for (const i of info) { const want = window.__stsLabels[i.text]; if (want && i.text !== want) i.span.textContent = want; }
+        const hide = SETTINGS.groundStatusHidden || [];
+        for (const i of info) {
+          let want = window.__stsLabels[i.text];
+          if (!want && i.text === 'Clear' && SETTINGS.groundStatusNone) want = SETTINGS.groundStatusNone;
+          if (want && i.text !== want) i.span.textContent = want;
+          const off = hide.includes(i.text) && !i.b.classList.contains('current');
+          if (i.b.hasAttribute('data-es-hide') !== off) { if (off) i.b.setAttribute('data-es-hide', ''); else i.b.removeAttribute('data-es-hide'); }
+        }
       }
       // The aircraft menu is the only list with Scratchpad / Flight plan in it.
       const isMenu = info.some((i) => i.original === 'Scratchpad' || i.original === 'Flight plan');
