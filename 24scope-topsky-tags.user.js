@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.20
+// @version      0.34.21
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.21
+// - Own font on the radar: hard pixel edges like EuroScope (setting customFontCrisp)
 // 0.34.20
 // - Own font on the radar: drawn narrower (customFontWidth 0.8) and on whole pixels, closer to EuroScope
 // 0.34.19
@@ -57,6 +59,8 @@
     customFont: true,             // drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font
     customFontWidth: 0.8,         // radar text in your own font is drawn this much narrower, closer to how EuroScope draws it (1 = as the font is)
     customFontSharp: true,        // radar text in your own font is put on whole pixels, which makes it sharper
+    customFontCrisp: true,        // radar text in your own font gets hard pixel edges instead of the browser's soft ones, like EuroScope (false = soft edges)
+    customFontCrispLevel: 0.42,   // how much of a pixel the letter must cover to be drawn when crisp (lower = bolder letters)
     installTheme: true,           // add the "Dutch vACC" colour theme to 24Scope's theme list
     selectThemeOnce: true,        // switch to that theme the first time (you can change it again in 24Scope)
     euroscopeWindows: true,       // EuroScope-style list windows, and the tag lists / menus in the TopSky colours
@@ -855,7 +859,7 @@
   // measureText is scaled the same way, so 24Scope lays tags out and hit-tests them on the narrower text.
   function setupFontDrawing() {
     const sx = Number(SETTINGS.customFontWidth) || 1, snap = !!SETTINGS.customFontSharp;
-    if ((sx === 1 && !snap) || window.__dutchFontDraw) return;
+    if ((sx === 1 && !snap && !SETTINGS.customFontCrisp) || window.__dutchFontDraw) return;
     window.__dutchFontDraw = true;
     const P = CanvasRenderingContext2D.prototype, measure = P.measureText, fill = P.fillText;
     const ours = (c) => fontOn && String(c.font).indexOf(FONT_FAMILY) >= 0;
@@ -871,9 +875,41 @@
       o.actualBoundingBoxRight = m.actualBoundingBoxRight * sx;
       return o;
     };
+    // Crisp text: each text is drawn once on a small canvas, every pixel is made either fully on or off,
+    // and that picture is reused for as long as the text, font and colour stay the same.
+    const crisp = !!SETTINGS.customFontCrisp, level = Math.round(255 * (Number(SETTINGS.customFontCrispLevel) || 0.42));
+    const cache = new Map();
+    const crispImage = (ctx, text) => {
+      const key = ctx.font + '|' + ctx.fillStyle + '|' + ctx.textAlign + '|' + ctx.textBaseline + '|' + text;
+      let hit = cache.get(key);
+      if (hit) return hit;
+      const px = parseFloat((String(ctx.font).match(/([\d.]+)px/) || [])[1]) || 12;
+      const pad = 2, w = Math.ceil(measure.call(ctx, text).width * sx) + pad * 2 + 2, h = Math.ceil(px * 1.9) + pad * 2;
+      const al = ctx.textAlign, bl = ctx.textBaseline;
+      const ax = al === 'center' ? Math.round(w / 2) : (al === 'right' || al === 'end') ? w - pad : pad;
+      const ay = (bl === 'top' || bl === 'hanging') ? pad : bl === 'middle' ? Math.round(h / 2) : pad + Math.ceil(px * 1.3);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, w); c.height = Math.max(1, h);
+      const g = c.getContext('2d');
+      g.font = ctx.font; g.textAlign = al; g.textBaseline = bl; g.fillStyle = ctx.fillStyle;
+      g.translate(ax, ay); g.scale(sx, 1);
+      fill.call(g, text, 0, 0);
+      const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+      for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= level ? 255 : 0;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.putImageData(img, 0, 0);
+      hit = { c, ax, ay };
+      if (cache.size > 4000) cache.clear();
+      cache.set(key, hit);
+      return hit;
+    };
     P.fillText = function (text, x, y, maxWidth) {
       if (!ours(this)) return fill.apply(this, arguments);
-      if (snap) { x = Math.round(x); y = Math.round(y); }
+      if (snap || crisp) { x = Math.round(x); y = Math.round(y); }
+      if (crisp && maxWidth === undefined) {
+        const im = crispImage(this, String(text));
+        return this.drawImage(im.c, x - im.ax, y - im.ay);
+      }
       const rest = maxWidth === undefined ? [] : [maxWidth / sx];
       if (sx === 1) return fill.call(this, text, x, y, ...rest);
       this.save();
