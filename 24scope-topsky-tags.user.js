@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.18
+// @version      0.34.19
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.19
+// - Ground tag text 1.15 times the tag font size (was 1.25)
 // 0.34.18
 // - Observer: a left-click on a callsign no longer switches the preview; use the aircraft menu (right-click, Assume / Release) or the A / Tab key
 // 0.34.17
@@ -63,7 +65,7 @@
     remarkDot: true,              // show a remark with a leading dot (.B35) instead of 24Scope's slash (/B35), in the tags and in the lists
     tagPlaceholders: false,       // false: the empty XFL / ARC / STAR / RMK items are NOT shown in the hovered tag (set them from the aircraft menu, under More); true: show them in the tag as 24Scope does
     popupRows: 15,                // rows in 24Scope's tag lists and menus before they scroll (24Scope: 9)
-    groundTagFontScale: 1.25,     // text of tags on the ground this many times the 24Scope tag font size (Interface > tag font size); 1 = the same size as in the air
+    groundTagFontScale: 1.15,     // text of tags on the ground this many times the 24Scope tag font size (Interface > tag font size); 1 = the same size as in the air
     groundTags: true,             // EuroScope EHAM-style ground tags: callsign only, double-click the callsign to expand (see buildGround)
     groundDepColor: '#51A8FF',    // departures on the ground: blue callsign
     groundArrColor: '#F2D35E',    // arrivals on the ground: yellow callsign
