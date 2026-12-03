@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.22
+// @version      0.34.23
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.23
+// - Own font on the radar: narrower by taking space out between the letters instead of squeezing them, so they keep their shape (customFontWidth 0.85)
 // 0.34.22
 // - Own font on the radar: edges in between soft and hard by default (customFontCrisp 0.5, 1 = hard pixels)
 // 0.34.21
@@ -59,7 +61,7 @@
     clamColor: '#F2E04A',         // yellow CLAM warning
     clamThresholdFt: 300,         // CLAM when this far from the cleared level and not moving towards it
     customFont: true,             // drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font
-    customFontWidth: 0.8,         // radar text in your own font is drawn this much narrower, closer to how EuroScope draws it (1 = as the font is)
+    customFontWidth: 0.85,        // radar text in your own font takes this much of its normal width, closer to EuroScope (1 = as the font is). The letters keep their shape; only the space between them shrinks
     customFontSharp: true,        // radar text in your own font is put on whole pixels, which makes it sharper
     customFontCrisp: 0.5,         // edges of radar text in your own font: 0 = soft (browser), 1 = hard pixels like EuroScope, in between = sharper but smooth
     customFontCrispLevel: 0.42,   // the middle of the edge: how much of a pixel the letter must cover to count as letter (lower = bolder letters)
@@ -865,34 +867,44 @@
     window.__dutchFontDraw = true;
     const P = CanvasRenderingContext2D.prototype, measure = P.measureText, fill = P.fillText;
     const ours = (c) => fontOn && String(c.font).indexOf(FONT_FAMILY) >= 0;
-    const KEYS = ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight', 'actualBoundingBoxAscent', 'actualBoundingBoxDescent',
-      'fontBoundingBoxAscent', 'fontBoundingBoxDescent', 'emHeightAscent', 'emHeightDescent', 'alphabeticBaseline', 'hangingBaseline', 'ideographicBaseline'];
+    const pxOf = (c) => parseFloat((String(c.font).match(/([\d.]+)px/) || [])[1]) || 12;
+    // Narrower text = less space between the letters (the letters themselves keep their full shape and strokes).
+    // The font is monospaced (0.6 em per letter), so a width factor sx takes (1 - sx) * 0.6 em off every letter.
+    const hasSpacing = 'letterSpacing' in P;
+    const spacing = (c) => (sx === 1 ? 0 : -(1 - sx) * 0.6 * pxOf(c));
+    const withSpacing = (c, fn) => {
+      if (!hasSpacing || sx === 1) return fn();
+      const old = c.letterSpacing;
+      c.letterSpacing = spacing(c).toFixed(2) + 'px';
+      try { return fn(); } finally { c.letterSpacing = old; }
+    };
     P.measureText = function (text) {
-      const m = measure.call(this, text);
-      if (sx === 1 || !ours(this)) return m;
-      const o = {};
-      for (const k of KEYS) o[k] = m[k];
-      o.width = m.width * sx;
-      o.actualBoundingBoxLeft = m.actualBoundingBoxLeft * sx;
-      o.actualBoundingBoxRight = m.actualBoundingBoxRight * sx;
+      if (!ours(this)) return measure.call(this, text);
+      const m = withSpacing(this, () => measure.call(this, text));
+      if (hasSpacing || sx === 1) return m;
+      const o = {};                                          // no letterSpacing in this browser: scale the width instead
+      for (const k in m) o[k] = m[k];
+      for (const k of ['width', 'actualBoundingBoxLeft', 'actualBoundingBoxRight']) o[k] = m[k] * sx;
       return o;
     };
-    // Crisp text: each text is drawn once on a small canvas, every pixel is made either fully on or off,
+    // Crisp text: each text is drawn once on a small canvas, its soft edges are made steeper (or fully hard),
     // and that picture is reused for as long as the text, font and colour stay the same.
-    // customFontCrisp: true = 1, false = 0, or a number from 0 to 1. The soft edge of each letter is made steeper:
-    // pixels below lo disappear, pixels above hi become solid, the ones in between keep a smooth step.
     const strength = Math.max(0, Math.min(1, SETTINGS.customFontCrisp === true ? 1 : Number(SETTINGS.customFontCrisp) || 0));
     const crisp = strength > 0, mid = Number(SETTINGS.customFontCrispLevel) || 0.42;
     const lo = 255 * mid * strength, hi = 255 * (mid + (1 - mid) * (1 - strength));
     const curve = new Uint8ClampedArray(256);
     for (let a = 0; a < 256; a++) curve[a] = hi <= lo ? (a >= lo ? 255 : 0) : Math.round(Math.max(0, Math.min(1, (a - lo) / (hi - lo))) * 255);
     const cache = new Map();
+    const drawPlain = (c, text, x, y, rest) => {
+      if (hasSpacing || sx === 1) return withSpacing(c, () => fill.call(c, text, x, y, ...rest));
+      c.save(); c.translate(x, y); c.scale(sx, 1); fill.call(c, text, 0, 0, ...rest); c.restore();
+    };
     const crispImage = (ctx, text) => {
       const key = ctx.font + '|' + ctx.fillStyle + '|' + ctx.textAlign + '|' + ctx.textBaseline + '|' + text;
       let hit = cache.get(key);
       if (hit) return hit;
-      const px = parseFloat((String(ctx.font).match(/([\d.]+)px/) || [])[1]) || 12;
-      const pad = 2, w = Math.ceil(measure.call(ctx, text).width * sx) + pad * 2 + 2, h = Math.ceil(px * 1.9) + pad * 2;
+      const px = pxOf(ctx);
+      const pad = 2, w = Math.ceil(P.measureText.call(ctx, text).width) + pad * 2 + 2, h = Math.ceil(px * 1.9) + pad * 2;
       const al = ctx.textAlign, bl = ctx.textBaseline;
       const ax = al === 'center' ? Math.round(w / 2) : (al === 'right' || al === 'end') ? w - pad : pad;
       const ay = (bl === 'top' || bl === 'hanging') ? pad : bl === 'middle' ? Math.round(h / 2) : pad + Math.ceil(px * 1.3);
@@ -900,11 +912,9 @@
       c.width = Math.max(1, w); c.height = Math.max(1, h);
       const g = c.getContext('2d');
       g.font = ctx.font; g.textAlign = al; g.textBaseline = bl; g.fillStyle = ctx.fillStyle;
-      g.translate(ax, ay); g.scale(sx, 1);
-      fill.call(g, text, 0, 0);
+      drawPlain(g, text, ax, ay, []);
       const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
       for (let i = 3; i < d.length; i += 4) d[i] = curve[d[i]];
-      g.setTransform(1, 0, 0, 1, 0, 0);
       g.putImageData(img, 0, 0);
       hit = { c, ax, ay };
       if (cache.size > 4000) cache.clear();
@@ -918,13 +928,7 @@
         const im = crispImage(this, String(text));
         return this.drawImage(im.c, x - im.ax, y - im.ay);
       }
-      const rest = maxWidth === undefined ? [] : [maxWidth / sx];
-      if (sx === 1) return fill.call(this, text, x, y, ...rest);
-      this.save();
-      this.translate(x, y);
-      this.scale(sx, 1);
-      fill.call(this, text, 0, 0, ...rest);
-      this.restore();
+      return drawPlain(this, text, x, y, maxWidth === undefined ? [] : [maxWidth]);
     };
   }
   async function applyFont(data) {
