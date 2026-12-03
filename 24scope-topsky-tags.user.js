@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.14
+// @version      0.34.15
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.15
+// - Departure List: the STATUS drop-down no longer offers ALU, and its empty choice is named NSTS
 // 0.34.14
 // - The README (version, settings table and latest changes) is now updated automatically with every release
 // 0.34.13
@@ -145,7 +147,7 @@
       text-align: center !important; gap: 6px; }
     .tag-popup .item.current, .tag-popup .item[data-es-on] { background: #C9CDD0 !important; color: #1B1E20 !important; }
     .tag-popup .item:hover, .tag-popup .item.active, .tag-popup .arrow:hover { background: #C9CDD0 !important; color: #1B1E20 !important; }
-    .tag-popup .item[data-es-hide] { display: none !important; }
+    .tag-popup .item[data-es-hide], [data-es-hide] { display: none !important; }
     .tag-popup input { background: #2E3337 !important; border: 1px solid #848C92 !important; color: #FFF !important; }
 
     /* Aircraft menu: the main actions, then a "More" row; the rest appears when you hover (or click) More. */
@@ -722,6 +724,25 @@
       const done = Object.values(map);
       if (keys.filter((k) => texts.includes(k)).length + done.filter((v) => texts.includes(v)).length < 2) return;
       nodes.forEach((n, i) => { const want = map[texts[i]]; if (want) n.nodeValue = n.nodeValue.replace(texts[i], want); });
+      // The list of choices = the element whose children are the entries (at least three of them are statuses).
+      // In it: the empty entry is named (NSTS) and the statuses that are left out (ALU) are hidden.
+      const hide = SETTINGS.groundStatusHidden || [];
+      const none = SETTINGS.groundStatusNone;
+      const lists = new Set();
+      for (const n of nodes) {
+        const entry = n.parentElement, list = entry && entry.parentElement;
+        if (!list || !dd.contains(list) || lists.has(list)) continue;
+        const kids = [...list.children];
+        if (kids.filter((k) => done.includes((k.textContent || '').trim())).length >= 3) lists.add(list);
+      }
+      for (const list of lists) {
+        for (const k of list.children) {
+          const t = (k.textContent || '').trim();
+          if (none && t === '' && !k.children.length) k.textContent = none;
+          const off = hide.includes(t);
+          if (k.hasAttribute('data-es-hide') !== off) { if (off) k.setAttribute('data-es-hide', ''); else k.removeAttribute('data-es-hide'); }
+        }
+      }
     };
     const DD = '.dropdown-wrapper';
     const fix = (root) => {

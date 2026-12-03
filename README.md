@@ -5,12 +5,16 @@ A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) lo
 **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.14**
+Current version: **0.34.15**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.15**
+
+- Departure List: the STATUS drop-down no longer offers ALU, and its empty choice is named NSTS
+
 **0.34.14**
 
 - The README (version, settings table and latest changes) is now updated automatically with every release
