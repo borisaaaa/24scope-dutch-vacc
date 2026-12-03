@@ -1,11 +1,16 @@
-# Creates a GitHub release automatically whenever a new version of the script lands on main.
-# The version is read from the "// @version" line of the script; a version that already has a release is skipped.
+# Publishes a new version of the script.
+#
+# Upload the script to the repository under either name:
+#   - "24scope Dutch vACC v<version>.user.js"  (the name the file is handed out with), or
+#   - "24scope-topsky-tags.user.js"            (the fixed name the install link and the updates use)
+# A versioned upload is copied over the fixed file and then removed, so the install link always
+# serves the newest version. After that a release is created for the version, unless it already exists.
 name: Release
 
 on:
   push:
     branches: [main]
-    paths: ['24scope-topsky-tags.user.js']
+    paths: ['*.user.js']
   workflow_dispatch:
 
 permissions:
@@ -16,6 +21,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Move a versioned upload onto the fixed file name
+        run: |
+          FIXED="24scope-topsky-tags.user.js"
+          NEWEST=$(ls -1 "24scope Dutch vACC v"*.user.js 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$NEWEST" ]; then
+            echo "Found versioned upload: $NEWEST"
+            cp "$NEWEST" "$FIXED"
+            git rm -q --ignore-unmatch "24scope Dutch vACC v"*.user.js
+            git add "$FIXED"
+            if ! git diff --cached --quiet; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git commit -q -m "Publish $NEWEST as $FIXED"
+              git push
+            fi
+          else
+            echo "No versioned upload, using $FIXED as it is."
+          fi
 
       - name: Read the version from the script
         id: v
@@ -37,7 +61,7 @@ jobs:
           ASSET="24scope Dutch vACC v$VERSION.user.js"
           cp 24scope-topsky-tags.user.js "$ASSET"
           gh release create "$TAG" "$ASSET" \
-            --target "$GITHUB_SHA" \
+            --target "$(git rev-parse HEAD)" \
             --title "24scope Dutch vACC v$VERSION" \
             --notes "Dutch vACC style userscript for 24Scope, version $VERSION.
 
