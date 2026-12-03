@@ -5,12 +5,16 @@ A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) lo
 **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.15**
+Current version: **0.34.16**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.16**
+
+- Own font: drag a .ttf / .otf file onto the 24Scope page to use it for the tags, lists and menus (kept in your browser only)
+
 **0.34.15**
 
 - Departure List: the STATUS drop-down no longer offers ALU, and its empty choice is named NSTS
@@ -113,6 +117,7 @@ This table is generated from the script with every release, so it always matches
 | `clam` | `false` | CLAM (cleared-level) warning in the tag; set true to turn it on |
 | `clamColor` | `'#F2E04A'` | yellow CLAM warning |
 | `clamThresholdFt` | `300` | CLAM when this far from the cleared level and not moving towards it |
+| `customFont` | `true` | drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font |
 | `installTheme` | `true` | add the "Dutch vACC" colour theme to 24Scope's theme list |
 | `selectThemeOnce` | `true` | switch to that theme the first time (you can change it again in 24Scope) |
 | `euroscopeWindows` | `true` | EuroScope-style list windows, and the tag lists / menus in the TopSky colours |

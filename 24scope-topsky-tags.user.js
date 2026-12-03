@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.15
+// @version      0.34.16
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.16
+// - Own font: drag a .ttf / .otf file onto the 24Scope page to use it for the tags, lists and menus (kept in your browser only)
 // 0.34.15
 // - Departure List: the STATUS drop-down no longer offers ALU, and its empty choice is named NSTS
 // 0.34.14
@@ -44,6 +46,7 @@
     clam: false,                  // CLAM (cleared-level) warning in the tag; set true to turn it on
     clamColor: '#F2E04A',         // yellow CLAM warning
     clamThresholdFt: 300,         // CLAM when this far from the cleared level and not moving towards it
+    customFont: true,             // drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font
     installTheme: true,           // add the "Dutch vACC" colour theme to 24Scope's theme list
     selectThemeOnce: true,        // switch to that theme the first time (you can change it again in 24Scope)
     euroscopeWindows: true,       // EuroScope-style list windows, and the tag lists / menus in the TopSky colours
@@ -128,6 +131,11 @@
     .window .content table th, .window .content table thead td {
       color: #B8C2BD !important; font-weight: normal !important; background: transparent !important; }
     .toolbar-wrapper { background: #0B4136 !important; }
+
+    /* Own font (see setupFont): lists, windows, menus and the toolbar. */
+    html[data-es-font] .window, html[data-es-font] .window *, html[data-es-font] .tag-popup, html[data-es-font] .tag-popup *,
+    html[data-es-font] .toolbar-wrapper, html[data-es-font] .toolbar-wrapper * {
+      font-family: "DutchVaccFont", "JetBrains Mono", monospace !important; }
 
     /* A remark in a list: the leading slash is pushed out of sight and a dot is painted in its place. */
     input[data-es-rmkdot] { text-indent: -1ch !important; padding-left: calc(1ch + 2px) !important;
@@ -467,6 +475,12 @@
         /(case'status':return [\w$]+\('STS',)([\w$]+\([\w$]+,[\w$]+\['departureListData'\]\['groundStatus'\],[\w$]+=>[\w$]+\([\w$]+,[\w$]+\)\))/,
         (m, head, list) => `${head}${list}['map'](__i=>({...__i,'label':(window.__stsLabels&&window.__stsLabels[__i['label']])||__i['label']}))`);
     }
+    // 3f) Font: a font file the user dropped on the page goes first in 24Scope's font stack (tags on the radar).
+    if (SETTINGS.customFont) {
+      apply('own font in the radar',
+        /('ScopeCustomFont',[\w$]+=)'[^']*JetBrains[^']*'/,
+        (m, head) => `${head}'"DutchVaccFont", "JetBrains Mono", monospace'`);
+    }
     // 3d) More rows in the tag lists and menus before they scroll.
     if (SETTINGS.popupRows) {
       apply('tag lists: rows',
@@ -793,6 +807,73 @@
     setInterval(tick, 400);
   }
 
+  // ---------- Own font (drag a .ttf / .otf onto the page) ----------
+  // The font is stored in this browser (IndexedDB) and loaded on every visit. It is never uploaded anywhere.
+  const FONT_DB = 'dutch-vacc-24scope', FONT_STORE = 'files', FONT_KEY = 'font', FONT_FAMILY = 'DutchVaccFont';
+  function fontDb() {
+    return new Promise((ok, fail) => {
+      const req = indexedDB.open(FONT_DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(FONT_STORE);
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => fail(req.error);
+    });
+  }
+  async function fontStored(value) {
+    const db = await fontDb();
+    return new Promise((ok, fail) => {
+      const tx = db.transaction(FONT_STORE, value === undefined ? 'readonly' : 'readwrite');
+      const st = tx.objectStore(FONT_STORE);
+      const req = value === undefined ? st.get(FONT_KEY) : st.put(value, FONT_KEY);
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => fail(req.error);
+    });
+  }
+  let fontFace = null;
+  async function applyFont(data) {
+    const face = new FontFace(FONT_FAMILY, data);
+    await face.load();                                   // throws when the file is not a usable font
+    if (fontFace) document.fonts.delete(fontFace);
+    document.fonts.add(face);
+    fontFace = face;
+    document.documentElement.setAttribute('data-es-font', '');
+  }
+  function toast(text) {
+    try {
+      const t = document.createElement('div');
+      t.textContent = text;
+      t.style.cssText = 'position:fixed;left:50%;top:40px;transform:translateX(-50%);z-index:99999;padding:6px 12px;' +
+        'background:#0B4136;color:#E6F0EC;border:1px solid #8A8F8E;font:12px monospace;white-space:nowrap;pointer-events:none';
+      (document.body || document.documentElement).appendChild(t);
+      setTimeout(() => t.remove(), 3500);
+    } catch (e) {}
+  }
+  function setupFont() {
+    if (!SETTINGS.customFont || window.__dutchFont) return;
+    window.__dutchFont = true;
+    fontStored().then((v) => { if (v && v.data) return applyFont(v.data); })
+      .catch((e) => console.warn('[Dutch tags] stored font could not be loaded', e));
+    const fontFile = (f) => f && /\.(ttf|otf|woff2?)$/i.test(f.name || '');
+    const maybeFont = (dt) => dt && [...(dt.items || [])].some((i) => i.kind === 'file' && (!i.type || /font|ttf|otf|woff|octet/.test(i.type)));
+    window.addEventListener('dragover', (e) => { if (maybeFont(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }, true);
+    window.addEventListener('drop', async (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || !files.length || !maybeFont(e.dataTransfer)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const f = [...files].find(fontFile);
+      if (!f) { toast('Not a font file (.ttf, .otf or .woff)'); return; }
+      try {
+        const data = await f.arrayBuffer();
+        await applyFont(data);
+        await fontStored({ name: f.name, data });
+        toast('Font ' + f.name + ' is now used for 24Scope');
+      } catch (err) {
+        console.warn('[Dutch tags] font not loaded', err);
+        toast('Could not use ' + f.name + ' as a font');
+      }
+    }, true);
+  }
+
   // ---------- Aircraft menu with a "More" row (EuroScope style) ----------
   // 24Scope draws the menu itself (and keeps handling the clicks); this only re-arranges what is shown:
   // the items listed in callsignMenuMoreItems are tucked away under a "More" row.
@@ -880,7 +961,7 @@
 
   window.__topskyBuild = builder;
   window.__topskyPatchBundle = patchBundle;
-  if (window.__topskyTestMode) window.__topskyTest = { addCss, setupTagMenu, setupStatusNames, setupRemarkDot };
+  if (window.__topskyTestMode) window.__topskyTest = { addCss, setupTagMenu, setupStatusNames, setupRemarkDot, setupFont };
 
   // ---------- Loader ----------
   // Works no matter when Tampermonkey injects this script (before, during or after page parsing):
@@ -896,6 +977,7 @@
   async function run() {
     window.stop();
     installTheme();
+    setupFont();
     const html = await fetch(location.href, { cache: 'no-store' }).then((r) => r.text());
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const tag = [...doc.querySelectorAll('script[src]')].find((s) => BUNDLE_RE.test(s.getAttribute('src') || ''));
