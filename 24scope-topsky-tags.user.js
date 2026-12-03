@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.16
+// @version      0.34.17
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.17
+// - Bigger text for tags on the ground (setting groundTagFontScale, 1.25 times the tag font size)
 // 0.34.16
 // - Own font: drag a .ttf / .otf file onto the 24Scope page to use it for the tags, lists and menus (kept in your browser only)
 // 0.34.15
@@ -59,6 +61,7 @@
     remarkDot: true,              // show a remark with a leading dot (.B35) instead of 24Scope's slash (/B35), in the tags and in the lists
     tagPlaceholders: false,       // false: the empty XFL / ARC / STAR / RMK items are NOT shown in the hovered tag (set them from the aircraft menu, under More); true: show them in the tag as 24Scope does
     popupRows: 15,                // rows in 24Scope's tag lists and menus before they scroll (24Scope: 9)
+    groundTagFontScale: 1.25,     // text of tags on the ground this many times the 24Scope tag font size (Interface > tag font size); 1 = the same size as in the air
     groundTags: true,             // EuroScope EHAM-style ground tags: callsign only, double-click the callsign to expand (see buildGround)
     groundDepColor: '#51A8FF',    // departures on the ground: blue callsign
     groundArrColor: '#F2D35E',    // arrivals on the ground: yellow callsign
@@ -480,6 +483,17 @@
       apply('own font in the radar',
         /('ScopeCustomFont',[\w$]+=)'[^']*JetBrains[^']*'/,
         (m, head) => `${head}'"DutchVaccFont", "JetBrains Mono", monospace'`);
+    }
+    // 3g) Bigger text for tags on the ground. The size is worked out where 24Scope lays a tag out (so clicks
+    //     still hit the right item) and passed on to where it draws the text.
+    if (SETTINGS.groundTagFontScale && SETTINGS.groundTagFontScale !== 1) {
+      const k = JSON.stringify(SETTINGS.groundTagFontScale);
+      apply('ground tags: font size (layout)',
+        /(\{\s*indicators:[\w$]+,\s*rows:[\w$]+\s*\}=([\w$]+)\['rows'\],([\w$]+)=)([\w$]+\['get'\]\('Interface','tagFontSize'\))/,
+        (m, head, tag, size, get) => `${head}(window.__tagFontPx=Math.round(${get}*(${tag}['aircraft']['isOnGround']?${k}:1)))`);
+      apply('ground tags: font size (text)',
+        /([\w$]+\['font'\]=)([\w$]+\['get'\]\('Interface','tagFontSize'\))(\+'px(?:\\x20| )'\+[\w$]+\(\);for\(let [\w$]+ of [\w$]+\['segments'\]\))/,
+        (m, head, get, rest) => `${head}(window.__tagFontPx||${get})${rest}`);
     }
     // 3d) More rows in the tag lists and menus before they scroll.
     if (SETTINGS.popupRows) {
