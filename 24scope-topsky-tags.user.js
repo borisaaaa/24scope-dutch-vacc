@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.17
+// @version      0.34.18
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.18
+// - Observer: a left-click on a callsign no longer switches the preview; use the aircraft menu (right-click, Assume / Release) or the A / Tab key
 // 0.34.17
 // - Bigger text for tags on the ground (setting groundTagFontScale, 1.25 times the tag font size)
 // 0.34.16
@@ -87,7 +89,7 @@
     headingHoldAssignedWidth: 1.5, // thickness of the solid assigned-heading (AHDG) line
     headingHoldTolerance: 5,      // degrees: hide the dashed flown-heading line once it is this close to the assigned heading
     valueListRightClickOnly: true, // the CFL / ASP / AHD / ARC / XFL lists open with the RIGHT mouse button only; a left-click on those items does nothing (dragging the heading for a vector still works)
-    previewAssume: true,          // observer-only VISUAL preview: left-click a callsign to show its tag as assumed (mint + full layout) or back to unassumed. Sends nothing to the server.
+    previewAssume: true,          // observer-only VISUAL preview: right-click the callsign and pick Assume (or hover the tag and press A / Tab) to show its tag as assumed, and Release to undo. Sends nothing to the server.
     observerMenus: true,          // show the right-click aircraft menu (assume / vector / direct-to ...) even as observer; its Assume drives the preview, nothing is sent to the server.
     keybinds: true,               // keyboard shortcuts while the cursor is over a tag
     keyAssume: ['a', 'tab'],      // hover a tag + press to toggle preview-assume (mint / white)
@@ -392,7 +394,7 @@
 
     // 2) Observer: 24Scope ignores every click on a tag while you observe. With the preview on (observer
     //    only; Tower / Ground / Delivery keep 24Scope's normal clicks):
-    //    left-click a callsign = show that tag as assumed (or back); on a preview-assumed tag the
+    //    the preview is switched from the aircraft menu or the A / Tab key, not by a left-click; on a preview-assumed tag the
     //    level / speed / heading / rate items open their lists (right-click). Nothing of this is sent to the server.
     //    For everyone: click CTL / LND in the tag = toggle cleared to land.
     apply('left-click: observer preview + CTL',
@@ -401,7 +403,7 @@
         `let ${obs}=${isObs}(${station}['value']??'');${du}(${ev},0x0,(${ac},${fld})=>{` +
         (SETTINGS.previewAssume
           ? `if(window.__previewAssume&&${obs}){if(${ac}['isOnGround'])return;` +
-            `let __id=${fld}?.['id']||'';if(__id==='callsign'){${TOGGLE(ac)};return;}` +
+            `let __id=${fld}?.['id']||'';if(__id==='callsign')return;` +
             (rightOnly ? '' : `if(${PV(ac)}&&${VALUE_ITEMS}.test(__id)&&__id!=='exit_altitude')${hl}(${ac},${fld},${ev});`) +
             `return;}`
           : '') +
