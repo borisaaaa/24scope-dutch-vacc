@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.27
+// @version      0.34.28
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.28
+// - After using the VATUK NODE script, the Dutch vACC theme is selected again (the radar no longer stays grey)
 // 0.34.27
 // - Runway choice after CA / VA: only the active arrival runways of the destination (station configuration, else ATIS)
 // 0.34.26
@@ -54,9 +56,33 @@
 (function () {
   'use strict';
 
+  // Which script this is. The same source builds two scripts: 'dutch' (Dutch vACC) and 'vatuk' (VATSIM UK NODE).
+  const EDITION = 'dutch';
+  const LOG = EDITION === 'vatuk' ? '[VATUK NODE]' : '[Dutch tags]';
+  // Only one of the two scripts may run (both rebuild the page); the first one wins.
+  if (window.__24scopeStyleScript) { console.warn(LOG + ' not started: the ' + window.__24scopeStyleScript + ' script already runs. Turn one of them off in Tampermonkey.'); return; }
+  window.__24scopeStyleScript = EDITION === 'vatuk' ? 'VATUK NODE' : 'Dutch vACC';
+
   // ---------- Settings ----------
   const SETTINGS = {
-    tagStyle: 'dutch',            // 'dutch' (Dutch vACC EuroScope layout) or null (24Scope's own layout)
+    tagStyle: EDITION,            // the tag layout: 'dutch' (Dutch vACC EuroScope), 'vatuk' (VATSIM UK NODE) or null (24Scope's own layout)
+    // VATUK NODE style (tagStyle 'vatuk'): colours of the tags, the radar symbol, the history trail and the vSMR-style ground tags.
+    vatuk: {
+      assumed: '#8CE0B1',         // tags you have assumed
+      inAirspace: '#D2C6A8',      // tags inside your airspace that you have not assumed
+      other: '#9A9A9A',           // tags outside your airspace
+      level: '#E5A060',           // cleared level (or the requested level while none is cleared)
+      hoverBox: '#00007D',        // dark blue box behind the tag under the cursor
+      blipAssumed: '#8CE0B1',     // filled position symbol of an aircraft you have assumed
+      blip: '#FFFFFF',            // filled position symbol of the other aircraft
+      trail: '#E8A300',           // history trail (short diagonal strokes)
+      speedInTens: true,          // ground speed as G25 (tens of knots) instead of G250
+      groundDepBg: '#2832C8',     // vSMR: departures on the ground, white text on blue
+      groundArrBg: '#AA3232',     // vSMR: arrivals on the ground, white text on red
+      groundText: '#FFFFFF',
+      groundIcon: '#FFF249',      // vSMR: yellow aircraft icons on the ground (turn on 'aircraft icons' in 24Scope's radar settings)
+      sectorLines: '#5A5A5A',     // dashed sector lines
+    },
     assumedColor: '#ACE8C0',      // tags you have assumed (inside your FIR); null keeps the 24Scope colour
     unassumedInFirColor: '#FFFFFF', // tags inside your FIR that you have not assumed; outside your FIR keeps the 24Scope green
     sectorItemColor: '#E8E8E8',   // white next-sector / frequency item on line 1
@@ -74,7 +100,7 @@
     customFontCrisp: 0.5,         // edges of GROUND tag text in your own font: 0 = soft (browser), 1 = hard pixels like EuroScope, in between = sharper but smooth
     customFontCrispAir: 0.2,      // the same for AIRBORNE tags and other radar text (smaller text looks blocky sooner, so softer by default)
     customFontCrispLevel: 0.42,   // the middle of the edge: how much of a pixel the letter must cover to count as letter (lower = bolder letters)
-    installTheme: true,           // add the "Dutch vACC" colour theme to 24Scope's theme list
+    installTheme: true,           // add this script's colour theme ("Dutch vACC" or "VATUK NODE") to 24Scope's theme list
     selectThemeOnce: true,        // switch to that theme the first time (you can change it again in 24Scope)
     euroscopeWindows: true,       // EuroScope-style list windows, and the tag lists / menus in the TopSky colours
     callsignMenuRightClickOnly: true, // the aircraft menu opens with a RIGHT click on the callsign only; a left-click does nothing, so double-clicking a ground callsign just expands the tag
@@ -121,6 +147,13 @@
     keyFlightplan: ['f'],         // hover a tag + press to open its flightplan window (experimental)
   };
 
+  const VATUK = SETTINGS.tagStyle === 'vatuk';
+  const V = SETTINGS.vatuk || {};
+  if (VATUK) {
+    SETTINGS.groundIconColor = V.groundIcon || SETTINGS.groundIconColor;
+    if (SETTINGS.sectorLines && V.sectorLines) SETTINGS.sectorLines = { ...SETTINGS.sectorLines, color: V.sectorLines };
+  }
+
   // Local-only set of playernames shown as "assumed" for the preview. Never leaves the browser.
   window.__previewAssume = SETTINGS.previewAssume;
   window.__demoAssumed = window.__demoAssumed || new Set();
@@ -149,6 +182,40 @@
       textSecondary: '#8A968F',
     },
   };
+
+  const VATUK_THEME_NAME = 'VATUK NODE';
+  const VATUK_THEME = {
+    radar: {
+      backgroundColor: '#1C1C1C',
+      primaryColor: '#9A9A9A',
+      secondaryColor: '#3A3A3A',
+      departureTagColor: '#FFFFFF',
+      arrivalTagColor: '#FFFFFF',
+      islandFillColor: '#242424',
+    },
+    ui: {
+      primaryColor: '#495055',
+      secondaryColor: '#2B2F33',
+      textPrimary: '#E6E6E6',
+      textSecondary: '#9AA0A6',
+    },
+  };
+
+  // VATUK NODE: the value lists and menus in the NODE grey with the blue selection bar.
+  const VATUK_CSS = `
+    .window { border-color: #7A8288 !important; }
+    .window .title-bar, .toolbar-wrapper { background: #495055 !important; }
+    .window .title-bar .title { color: #E6E6E6 !important; }
+    .window .content { background: #1C1C1C !important; }
+    .tag-popup { background: #495055 !important; border: 1px solid #7A8288 !important; color: #E6E6E6 !important; }
+    .tag-popup .title { background: #495055 !important; color: ${V.assumed || '#8CE0B1'} !important; }
+    .tag-popup .item, .tag-popup .arrow, .tag-popup .empty { background: #495055 !important; color: #E6E6E6 !important;
+      border-top: 1px solid #5E666C !important; }
+    .tag-popup .item.current, .tag-popup .item[data-es-on],
+    .tag-popup .item:hover, .tag-popup .item.active, .tag-popup .arrow:hover { background: #3D7994 !important; color: #FFFFFF !important; }
+    .tag-popup[data-es-values] > .es-vlabel { color: #E6E6E6; border-top-color: #5E666C; }
+    .tag-popup input { background: #2B2F33 !important; border: 1px solid #7A8288 !important; }
+  `;
 
   const EUROSCOPE_CSS = `
     .window { border: 1px solid #0B4136 !important; border-radius: 0 !important; box-shadow: none !important; }
@@ -378,11 +445,123 @@
     return { indicators, rows: [[callsign, type], row2] };
   }
 
+  // ---------- VATUK NODE tag layout ----------
+  //    BAW1913               callsign (+ next sector while hovered or handing off)
+  //    ↓120 070              trend + level, cleared level in orange (the requested level while none is cleared)
+  //    LL G25                last two letters of the destination, ground speed
+  //    CA H270 22            CA / VA when cleared for the approach, heading / direct-to fix (AHDG when none), assigned speed in tens
+  //  The colour says who has it: green = you, beige = in your airspace, grey = outside. The tag under the
+  //  cursor gets a dark blue box.
+  function buildVatukAir(tag, native, h) {
+    const a = tag.aircraft, cd = a.controllerData || {}, fp = a.flightplan || {};
+    const f = nativeMap(native);
+    const used = new Set();
+    const take = (id) => { used.add(id); return f.get(id); };
+    const expanded = !!tag.expanded;
+    const mine = !!(tag.isAssumedByMe && tag.isAssumedByMe());
+    const now = Date.now();
+    if (expanded) lastHover.set(a.playername, now);
+    const detail = expanded || now - (lastHover.get(a.playername) || 0) < (SETTINGS.hoverLingerMs || 0);
+    const indicators = (native.indicators || []).filter((x) => x.id !== 'cleared_to_land');
+
+    const row1 = [take('callsign') || { id: 'callsign', text: callsignOf(a) }];
+    const sec = take('next_sector_indicator');
+    if (shown(sec) && !sec.dim && (detail || mine || sec.color || sec.blink)) {
+      const parts = String(sec.text).trim().split(/\s+/);
+      row1.push({ ...sec, text: sec.blink && parts[1] ? parts[1] : parts[0] });
+    }
+
+    const vs = a.verticalSpeed || 0;
+    used.add('vertical_speed');
+    const row2 = [{ ...(take('altitude') || { id: 'altitude' }), text: (vs > 0 ? '↑' : vs < 0 ? '↓' : ' ') + levelText(a.altitude) }];
+    take('cleared_altitude');
+    const rfl = Number(fp.flightlevel || fp.flightLevel || fp.cruisingLevel || fp.cruiseLevel || 0);
+    const rflFt = rfl > 0 ? (rfl < 1000 ? rfl * 100 : rfl) : 0;
+    let lvl = cd.assignedAltitude > 0 ? levelText(cd.assignedAltitude) : rflFt ? levelText(rflFt) : (detail ? 'CFL' : '');
+    row2.push({ id: 'cleared_altitude', text: lvl, color: V.level });
+    const ph = detail && !!SETTINGS.tagPlaceholders;
+    const optional = (fld, row) => { if (shown(fld) && (!fld.dim || ph)) row.push(fld); };
+    optional(take('exit_altitude'), row2);
+    let arc = take('assigned_rate');
+    if (!shown(arc) && cd.assignedRate > 0) arc = { id: 'assigned_rate', text: 'R' + Math.round(cd.assignedRate / 100) };
+    optional(arc, row2);
+
+    const dest = String(fp.arriving || '');
+    used.add('destination_aerodrome');
+    const gs = a.speed || 0;
+    const row3 = [{ ...(take('destination_aerodrome') || { id: 'destination_aerodrome' }), text: dest.slice(-2), dim: false },
+      { ...(take('ground_speed') || { id: 'ground_speed' }), text: 'G' + (V.speedInTens ? pad(gs / 10, 2) : pad(gs, 3)) }];
+    used.add('aircraft_type'); used.add('wake_turbulence_category'); used.add('heading');
+
+    const row4 = [];
+    if (cd.clearedForIls) row4.push({ id: 'cleared_altitude', text: (window.__caVa && window.__caVa.get(callsignOf(a))) || 'CA' });
+    let hdg = take('assigned_heading');
+    if (!shown(hdg) || hdg.dim) {
+      const t = cd.assignedHeading > 0 ? 'H' + pad(cd.assignedHeading, 3) : (cd.assignedDirect || (detail ? 'AHDG' : ''));
+      hdg = { id: 'assigned_heading', text: t };
+    } else if (cd.assignedHeading > 0) hdg = { ...hdg, text: 'H' + pad(cd.assignedHeading, 3) };
+    if (hdg.text) row4.push(hdg);
+    const asp = take('assigned_speed');
+    if (cd.assignedSpeed > 0) row4.push({ ...(asp || { id: 'assigned_speed' }), text: pad(cd.assignedSpeed / 10, 2), dim: false });
+    else if (detail) row4.push({ id: 'assigned_speed', text: 'ASP' });
+    if (cd.clearedToLand) row4.push({ id: 'cleared_to_land', text: 'CTL', color: SETTINGS.ctlColor });
+    else if (detail && mine) row4.push({ id: 'cleared_to_land', text: 'LND', color: SETTINGS.lndColor });
+
+    const rows = [row1, row2, row3];
+    if (row4.length) rows.push(row4);
+    if (detail) {
+      row3.push({ id: 'aircraft_type', text: typeOf(a, h) });
+      for (const [id, fld] of f) if (!used.has(id) && shown(fld) && (!fld.dim || ph)) row3.push(fld);
+    }
+    const rmk = dotRemark(take('remark'));
+    if (shown(rmk) && !rmk.dim) rows.push([rmk]);
+    return { indicators, rows };
+  }
+
+  // vSMR-style ground tag (VATUK default profile): white text on a coloured box.
+  //    departure (blue): callsign / type, SID, wake        arrival (red): callsign / stand, type
+  function buildVatukGround(tag, native, h) {
+    const a = tag.aircraft, cd = a.controllerData || {};
+    const f = nativeMap(native);
+    const dep = a.isDeparting && a.isDeparting();
+    const arr = a.isArriving && a.isArriving();
+    const W = V.groundText || '#FFFFFF';
+    const w = (fld, id, text) => fld || text ? { ...(fld || { id }), ...(text != null ? { text: String(text) } : {}), dim: false, color: W } : null;
+    const callsign = w(f.get('callsign'), 'callsign', (f.get('callsign') || {}).text || callsignOf(a));
+    const type = w(f.get('aircraft_type'), 'aircraft_type', (f.get('aircraft_type') || {}).text || typeOf(a, h));
+    const row2 = [];
+    if (dep) {
+      const dl = cd.departureListData || {};
+      row2.push(type);
+      if (dl.sid) row2.push(w(f.get('sid'), 'sid', dl.sid));
+      else if (tag.expanded && shown(f.get('sid'))) row2.push(f.get('sid'));
+      const wake = f.get('wake_turbulence_category');
+      if (shown(wake)) row2.push(w(wake, 'wake_turbulence_category'));
+    } else {
+      const st = f.get('stand');
+      const stand = (cd.arrivalListData && cd.arrivalListData.stand) || (shown(st) && !st.dim ? st.text : '');
+      if (stand) row2.push(w(st, 'stand', stand));
+      else if (tag.expanded && shown(st)) row2.push(st);
+      row2.push(type);
+    }
+    const rows = [[callsign], row2.filter(Boolean)];
+    const rmk = dotRemark(f.get('remark'));
+    if (shown(rmk) && !rmk.dim) rows.push([{ ...rmk, color: W }]);
+    return { indicators: native.indicators || [], rows };
+  }
+  // Box colour behind a ground tag (called from the patched tag drawing); null = no box.
+  window.__vatukGndBg = (tag) => {
+    if (!VATUK || !tag || !tag.aircraft || !tag.aircraft.isOnGround) return null;
+    const a = tag.aircraft;
+    return a.isDeparting && a.isDeparting() ? V.groundDepBg : a.isArriving && a.isArriving() ? V.groundArrBg : null;
+  };
+
   // Called from 24Scope's own "rows" getter with the tag it built itself. Returns null to keep that tag.
   const builder = function (tag, native, h) {
     // Remember the tag under the cursor so keyboard shortcuts know which aircraft they act on.
     if (tag.hovered) window.__hoveredAircraft = { ac: tag.aircraft, t: Date.now() };
     if (!native || !native.rows) return null;
+    if (VATUK) return tag.aircraft.isOnGround ? buildVatukGround(tag, native, h) : buildVatukAir(tag, native, h);
     if (tag.aircraft.isOnGround) return SETTINGS.groundTags ? buildGround(tag, native, h) : null;
     return SETTINGS.tagStyle === 'dutch' ? buildAir(tag, native, h) : null;
   };
@@ -494,17 +673,27 @@
     //    around the tag of the selected aircraft instead (the box around the item under the cursor stays).
     {
       const selExpr = (tag) => (SETTINGS.selectedBox && selVar) ? `${selVar}['value']===${tag}['aircraft']` : 'false';
-      apply('tag box: selected aircraft, none on hover',
-        /if\(([\w$]+)\['layout'\]=([\w$]+),\1\['expanded'\]\)\{(let \{[^{}]*\}=\2\['bounds'\];)([\w$]+)\['fillStyle'\]=[\w$]+,\4\['fillRect'\]\([^()]*\),\4\['lineWidth'\]=0x1,\4\['strokeStyle'\]=[\w$]+,(\4\['strokeRect'\]\([^()]*\));/,
-        (m, tag, lay, bounds, ctx, stroke) =>
-          `if(${tag}['layout']=${lay},(${tag}['expanded']||${selExpr(tag)})){${bounds}` +
-          `if(!${tag}['expanded']){${ctx}['lineWidth']=0x1,${ctx}['strokeStyle']=${tagColorVar || "'#7DCB7D'"},${stroke};}`);
+      // VATUK: a dark blue box behind the hovered tag, and the vSMR blue / red box behind ground tags.
+      const gnd = (tag) => `(window.__vatukGndBg&&window.__vatukGndBg(${tag}))`;
+      apply('tag box: ' + (VATUK ? 'VATUK boxes' : 'selected aircraft, none on hover'),
+        /if\(([\w$]+)\['layout'\]=([\w$]+),\1\['expanded'\]\)\{(let \{[^{}]*\}=\2\['bounds'\];)([\w$]+)\['fillStyle'\]=[\w$]+,\4\['fillRect'\]\(([^()]*)\),\4\['lineWidth'\]=0x1,\4\['strokeStyle'\]=[\w$]+,(\4\['strokeRect'\]\([^()]*\));/,
+        (m, tag, lay, bounds, ctx, rect, stroke) =>
+          `if(${tag}['layout']=${lay},(${tag}['expanded']||${selExpr(tag)}${VATUK ? '||' + gnd(tag) : ''})){${bounds}` +
+          (VATUK
+            ? `let __gb=${gnd(tag)};if(__gb){${ctx}['fillStyle']=__gb,${ctx}['fillRect'](${rect});}` +
+              `else if(${tag}['expanded']){${ctx}['fillStyle']=${JSON.stringify(V.hoverBox || '#00007D')},${ctx}['fillRect'](${rect});}` +
+              `if(!${tag}['expanded']&&!__gb&&${selExpr(tag)}){${ctx}['lineWidth']=0x1,${ctx}['strokeStyle']=${tagColorVar || "'#FFFFFF'"},${stroke};}`
+            : `if(!${tag}['expanded']){${ctx}['lineWidth']=0x1,${ctx}['strokeStyle']=${tagColorVar || "'#7DCB7D'"},${stroke};}`));
     }
     // 3a) The position symbol and history dots of the hovered aircraft light up.
-    if (SETTINGS.hoverBlipColor) {
-      apply('hover: bright position symbol',
+    if (SETTINGS.hoverBlipColor || VATUK) {
+      apply(VATUK ? 'VATUK: position symbol and trail colour' : 'hover: bright position symbol',
         /(function [\w$]+\(([\w$]+)\)\{)(return \2\['isOnGround'\]\?\2\['isDeparting'\]\(\)\?[\w$]+\['value'\]\['radar'\]\['departureTagColor'\])/,
-        (m, head, ac, rest) => `${head}if(!${ac}['isOnGround']&&${ac}['tag']&&${ac}['tag']['hovered'])return ${JSON.stringify(SETTINGS.hoverBlipColor)};${rest}`);
+        (m, head, ac, rest) => VATUK
+          // A marker colour (one step off the real one); setupVatukDrawing() turns that symbol into a filled
+          // square and the history dots into the NODE trail.
+          ? `${head}if(!${ac}['isOnGround']&&window.__vatukBlip)return window.__vatukBlip(${ac});${rest}`
+          : `${head}if(!${ac}['isOnGround']&&${ac}['tag']&&${ac}['tag']['hovered'])return ${JSON.stringify(SETTINGS.hoverBlipColor)};${rest}`);
     }
 
     // 3c) Aircraft menu: XFL (exit level) and ARC (rate) items that open 24Scope's own lists, for an
@@ -590,9 +779,10 @@
     // 4) Tag colours for airborne traffic:
     //    assumed by you -> assumedColor, not assumed but inside your FIR -> unassumedInFirColor,
     //    outside your FIR -> 24Scope colour (green / dimmed).
-    if (SETTINGS.assumedColor || SETTINGS.unassumedInFirColor) {
-      const c = SETTINGS.assumedColor ? JSON.stringify(SETTINGS.assumedColor) : null;
-      const w = SETTINGS.unassumedInFirColor ? JSON.stringify(SETTINGS.unassumedInFirColor) : null;
+    if (SETTINGS.assumedColor || SETTINGS.unassumedInFirColor || VATUK) {
+      const c = VATUK ? JSON.stringify(V.assumed) : SETTINGS.assumedColor ? JSON.stringify(SETTINGS.assumedColor) : null;
+      const w = VATUK ? JSON.stringify(V.inAirspace) : SETTINGS.unassumedInFirColor ? JSON.stringify(SETTINGS.unassumedInFirColor) : null;
+      const o = VATUK && V.other ? JSON.stringify(V.other) : null;
       apply('tag colours (assumed / in FIR)',
         /(\w+)=(\w+)\['markedSpecial'\]\?(\w+)\((\w+)\)\['brighten'\]\(0x1e\)\['toRgbString'\]\(\):\4;/,
         (m, out, tag, lib, col) => {
@@ -601,6 +791,7 @@
           const pick = [
             c ? `(${air}&&${assumed})?${c}:` : '',
             w ? `(${air}&&${tag}['aircraft']['isInMyAirspace']())?${w}:` : '',
+            o ? `${air}?${o}:` : '',
           ].join('');
           return `${out}=(${col}=${pick}${col},` +
             `${tag}['markedSpecial']?${lib}(${col})['brighten'](0x1e)['toRgbString']():${col});`;
@@ -703,14 +894,18 @@
     if (!SETTINGS.installTheme) return;
     try {
       const themes = JSON.parse(localStorage.getItem('custom-themes') || '{}') || {};
-      themes[DUTCH_THEME_NAME] = DUTCH_THEME;           // only adds or refreshes our own theme
+      if (VATUK) themes[VATUK_THEME_NAME] = VATUK_THEME;  // only adds or refreshes our own theme
+      else themes[DUTCH_THEME_NAME] = DUTCH_THEME;
       localStorage.setItem('custom-themes', JSON.stringify(themes));
-      if (SETTINGS.selectThemeOnce && !localStorage.getItem('topsky:themeSelected')) {
-        localStorage.setItem('app_settings:Interface:theme', JSON.stringify(DUTCH_THEME_NAME));
-        localStorage.setItem('topsky:themeSelected', '1');
+      // Pick the matching theme the first time, and again after switching between the Dutch and the VATUK script (you can change it in 24Scope after that).
+      const style = VATUK ? 'vatuk' : 'dutch';
+      if (localStorage.getItem('topsky:themeSelected') === '1') localStorage.setItem('topsky:themeSelected', 'dutch');
+      if (SETTINGS.selectThemeOnce && localStorage.getItem('topsky:themeSelected') !== style) {
+        localStorage.setItem('app_settings:Interface:theme', JSON.stringify(VATUK ? VATUK_THEME_NAME : DUTCH_THEME_NAME));
+        localStorage.setItem('topsky:themeSelected', style);
       }
     } catch (e) {
-      console.warn('[Dutch tags] could not install theme', e);
+      console.warn(LOG + ' could not install theme', e);
     }
   }
 
@@ -718,8 +913,72 @@
     if (!SETTINGS.euroscopeWindows) return;
     const style = document.createElement('style');
     style.id = 'dutch-euroscope-css';
-    style.textContent = EUROSCOPE_CSS;
+    style.textContent = EUROSCOPE_CSS + (VATUK ? VATUK_CSS : '');
     (document.head || document.documentElement).appendChild(style);
+  }
+
+  // ---------- VATUK NODE: position symbol and history trail ----------
+  // 24Scope draws the position symbol as a small open square and the history as small dots, both in one
+  // colour per aircraft. For VATUK that colour is a marker (one step off the real colour, so it can never
+  // be mistaken), and the canvas calls are changed only when they carry that marker:
+  //   small square -> filled square (green when you have it, white otherwise)
+  //   history dots -> short diagonal strokes in the trail colour
+  const nudge = (hex) => {
+    const n = parseInt(String(hex).replace('#', ''), 16);
+    const b = n & 255;
+    return '#' + ((n & 0xFFFF00) | (b > 0 ? b - 1 : 1)).toString(16).padStart(6, '0');
+  };
+  const BLIP_MARK = new Map();
+  if (VATUK) {
+    BLIP_MARK.set(nudge(V.blipAssumed || '#8CE0B1'), V.blipAssumed || '#8CE0B1');
+    BLIP_MARK.set(nudge(V.blip || '#FFFFFF'), V.blip || '#FFFFFF');
+  }
+  const [MARK_MINE, MARK_OTHER] = [...BLIP_MARK.keys()];
+  window.__vatukBlip = (ac) => (ac.tag && ((ac.tag.isAssumedByMe && ac.tag.isAssumedByMe()) || window.__pv(ac))) ? MARK_MINE : MARK_OTHER;
+
+  function setupVatukDrawing() {
+    if (!VATUK || window.__vatukDraw) return;
+    window.__vatukDraw = true;
+    const P = CanvasRenderingContext2D.prototype;
+    const begin = P.beginPath, arc = P.arc, fill = P.fill, stroke = P.stroke, strokeRect = P.strokeRect, fillRect = P.fillRect;
+    const trail = V.trail || '#E8A300';
+    const marked = (c) => BLIP_MARK.has(String(c).toLowerCase());
+    const drawTrail = (ctx, dots) => {
+      ctx.save();
+      ctx.strokeStyle = trail; ctx.lineWidth = 1; ctx.setLineDash([]);
+      begin.call(ctx);
+      for (const [x, y] of dots) { ctx.moveTo(x - 2, y + 2); ctx.lineTo(x + 2, y - 2); }
+      stroke.call(ctx);
+      ctx.restore();
+      begin.call(ctx);
+    };
+    P.beginPath = function () { this.__vDots = null; return begin.apply(this, arguments); };
+    P.arc = function (x, y, r) {
+      if (r > 0 && r <= 1.6) (this.__vDots || (this.__vDots = [])).push([x, y]);
+      return arc.apply(this, arguments);
+    };
+    P.fill = function (a) {
+      if (this.__vDots && (a == null || typeof a === 'string') && marked(this.fillStyle)) {
+        const d = this.__vDots; this.__vDots = null; return drawTrail(this, d);
+      }
+      return fill.apply(this, arguments);
+    };
+    P.stroke = function (a) {
+      if (this.__vDots && a == null && marked(this.strokeStyle)) {
+        const d = this.__vDots; this.__vDots = null; return drawTrail(this, d);
+      }
+      return stroke.apply(this, arguments);
+    };
+    P.strokeRect = function (x, y, w, h) {
+      if (w === h && w > 0 && w <= 12 && marked(this.strokeStyle)) {
+        const old = this.fillStyle;
+        this.fillStyle = BLIP_MARK.get(String(this.strokeStyle).toLowerCase());
+        fillRect.call(this, x, y, w, h);
+        this.fillStyle = old;
+        return;
+      }
+      return strokeRect.apply(this, arguments);
+    };
   }
 
   // ---------- Keyboard shortcuts ----------
@@ -1028,7 +1287,7 @@
     window.__dutchFont = true;
     setupFontDrawing();
     fontStored().then((v) => { if (v && v.data) return applyFont(v.data); })
-      .catch((e) => console.warn('[Dutch tags] stored font could not be loaded', e));
+      .catch((e) => console.warn(LOG + ' stored font could not be loaded', e));
     const fontFile = (f) => f && /\.(ttf|otf|woff2?)$/i.test(f.name || '');
     const maybeFont = (dt) => dt && [...(dt.items || [])].some((i) => i.kind === 'file' && (!i.type || /font|ttf|otf|woff|octet/.test(i.type)));
     window.addEventListener('dragover', (e) => { if (maybeFont(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }, true);
@@ -1045,7 +1304,7 @@
         await fontStored({ name: f.name, data });
         toast('Font ' + f.name + ' is now used for 24Scope');
       } catch (err) {
-        console.warn('[Dutch tags] font not loaded', err);
+        console.warn(LOG + ' font not loaded', err);
         toast('Could not use ' + f.name + ' as a font');
       }
     }, true);
@@ -1214,7 +1473,7 @@
 
   window.__topskyBuild = builder;
   window.__topskyPatchBundle = patchBundle;
-  if (window.__topskyTestMode) window.__topskyTest = { addCss, setupTagMenu, setupStatusNames, setupRemarkDot, setupFont };
+  if (window.__topskyTestMode) window.__topskyTest = { addCss, setupTagMenu, setupStatusNames, setupRemarkDot, setupFont, setupVatukDrawing, VATUK };
 
   // ---------- Loader ----------
   // Works no matter when Tampermonkey injects this script (before, during or after page parsing):
@@ -1231,6 +1490,7 @@
     window.stop();
     installTheme();
     setupFont();
+    setupVatukDrawing();
     const html = await fetch(location.href, { cache: 'no-store' }).then((r) => r.text());
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const tag = [...doc.querySelectorAll('script[src]')].find((s) => BUNDLE_RE.test(s.getAttribute('src') || ''));
@@ -1249,7 +1509,7 @@
       const fixed = patched.src.replace(/(from\s*|import\s*\(\s*)(['"])\.\//g, `$1$2${base}`);
       moduleUrl = URL.createObjectURL(new Blob([fixed], { type: 'text/javascript' }));
     } catch (e) {
-      console.error('[Dutch tags] patch failed, loading the original bundle instead', e);
+      console.error(LOG + ' patch failed, loading the original bundle instead', e);
     }
 
     // Shut down an original app that already started (late injection).
@@ -1289,13 +1549,13 @@
     setupGroundExpand();
     setupStatusNames();
     setupRemarkDot();
-    if (report) console.info('[Dutch tags] patch report:\n' + report.join('\n'));
+    if (report) console.info(LOG + ' patch report:\n' + report.join('\n'));
 
     // Watchdog: if the app still has not rendered anything, load the normal site once.
     setTimeout(() => {
       const app = document.querySelector('[data-v-app]');
       if (app && app.children.length) return;
-      console.error('[Dutch tags] app did not render, reloading without the script');
+      console.error(LOG + ' app did not render, reloading without the script');
       try { sessionStorage.setItem('topskySkip', '1'); } catch (e) {}
       location.reload();
     }, 15000);
@@ -1309,7 +1569,7 @@
   if (skip) return;
 
   run().catch((e) => {
-    console.error('[Dutch tags] failed, reloading without patch', e);
+    console.error(LOG + ' failed, reloading without patch', e);
     try { sessionStorage.setItem('topskySkip', '1'); } catch (e2) {}
     location.reload();
   });
