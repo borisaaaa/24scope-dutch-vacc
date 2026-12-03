@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.23
+// @version      0.34.24
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.24
+// - Own font: airborne tags get softer edges than ground tags (customFontCrispAir 0.2, customFontCrisp 0.5 for the ground)
 // 0.34.23
 // - Own font on the radar: narrower by taking space out between the letters instead of squeezing them, so they keep their shape (customFontWidth 0.85)
 // 0.34.22
@@ -63,7 +65,8 @@
     customFont: true,             // drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font
     customFontWidth: 0.85,        // radar text in your own font takes this much of its normal width, closer to EuroScope (1 = as the font is). The letters keep their shape; only the space between them shrinks
     customFontSharp: true,        // radar text in your own font is put on whole pixels, which makes it sharper
-    customFontCrisp: 0.5,         // edges of radar text in your own font: 0 = soft (browser), 1 = hard pixels like EuroScope, in between = sharper but smooth
+    customFontCrisp: 0.5,         // edges of GROUND tag text in your own font: 0 = soft (browser), 1 = hard pixels like EuroScope, in between = sharper but smooth
+    customFontCrispAir: 0.2,      // the same for AIRBORNE tags and other radar text (smaller text looks blocky sooner, so softer by default)
     customFontCrispLevel: 0.42,   // the middle of the edge: how much of a pixel the letter must cover to count as letter (lower = bolder letters)
     installTheme: true,           // add the "Dutch vACC" colour theme to 24Scope's theme list
     selectThemeOnce: true,        // switch to that theme the first time (you can change it again in 24Scope)
@@ -501,12 +504,13 @@
         (m, head) => `${head}'"DutchVaccFont", "JetBrains Mono", monospace'`);
     }
     // 3g) Bigger text for tags on the ground. The size is worked out where 24Scope lays a tag out (so clicks
-    //     still hit the right item) and passed on to where it draws the text.
-    if (SETTINGS.groundTagFontScale && SETTINGS.groundTagFontScale !== 1) {
-      const k = JSON.stringify(SETTINGS.groundTagFontScale);
+    //     still hit the right item) and passed on to where it draws the text, together with whether the tag is on
+    //     the ground (the own font uses that to choose its edge sharpness).
+    {
+      const k = JSON.stringify(SETTINGS.groundTagFontScale || 1);
       apply('ground tags: font size (layout)',
         /(\{\s*indicators:[\w$]+,\s*rows:[\w$]+\s*\}=([\w$]+)\['rows'\],([\w$]+)=)([\w$]+\['get'\]\('Interface','tagFontSize'\))/,
-        (m, head, tag, size, get) => `${head}(window.__tagFontPx=Math.round(${get}*(${tag}['aircraft']['isOnGround']?${k}:1)))`);
+        (m, head, tag, size, get) => `${head}(window.__tagOnGround=!!${tag}['aircraft']['isOnGround'],window.__tagFontPx=Math.round(${get}*(window.__tagOnGround?${k}:1)))`);
       apply('ground tags: font size (text)',
         /([\w$]+\['font'\]=)([\w$]+\['get'\]\('Interface','tagFontSize'\))(\+'px(?:\\x20| )'\+[\w$]+\(\);for\(let [\w$]+ of [\w$]+\['segments'\]\))/,
         (m, head, get, rest) => `${head}(window.__tagFontPx||${get})${rest}`);
@@ -889,18 +893,27 @@
     };
     // Crisp text: each text is drawn once on a small canvas, its soft edges are made steeper (or fully hard),
     // and that picture is reused for as long as the text, font and colour stay the same.
-    const strength = Math.max(0, Math.min(1, SETTINGS.customFontCrisp === true ? 1 : Number(SETTINGS.customFontCrisp) || 0));
-    const crisp = strength > 0, mid = Number(SETTINGS.customFontCrispLevel) || 0.42;
-    const lo = 255 * mid * strength, hi = 255 * (mid + (1 - mid) * (1 - strength));
-    const curve = new Uint8ClampedArray(256);
-    for (let a = 0; a < 256; a++) curve[a] = hi <= lo ? (a >= lo ? 255 : 0) : Math.round(Math.max(0, Math.min(1, (a - lo) / (hi - lo))) * 255);
+    const level = (v) => Math.max(0, Math.min(1, v === true ? 1 : Number(v) || 0));
+    const mid = Number(SETTINGS.customFontCrispLevel) || 0.42;
+    const makeCurve = (strength) => {
+      const lo = 255 * mid * strength, hi = 255 * (mid + (1 - mid) * (1 - strength));
+      const curve = new Uint8ClampedArray(256);
+      for (let a = 0; a < 256; a++) curve[a] = hi <= lo ? (a >= lo ? 255 : 0) : Math.round(Math.max(0, Math.min(1, (a - lo) / (hi - lo))) * 255);
+      return curve;
+    };
+    const groundLevel = level(SETTINGS.customFontCrisp);
+    const airLevel = SETTINGS.customFontCrispAir == null ? groundLevel : level(SETTINGS.customFontCrispAir);
+    const curves = { g: makeCurve(groundLevel), a: makeCurve(airLevel) };
+    // Ground tags set window.__tagOnGround while 24Scope draws them; all other radar text counts as airborne.
+    const kindNow = (c) => (window.__tagOnGround && pxOf(c) === window.__tagFontPx ? 'g' : 'a');
+    const crispFor = (kind) => (kind === 'g' ? groundLevel : airLevel) > 0;
     const cache = new Map();
     const drawPlain = (c, text, x, y, rest) => {
       if (hasSpacing || sx === 1) return withSpacing(c, () => fill.call(c, text, x, y, ...rest));
       c.save(); c.translate(x, y); c.scale(sx, 1); fill.call(c, text, 0, 0, ...rest); c.restore();
     };
-    const crispImage = (ctx, text) => {
-      const key = ctx.font + '|' + ctx.fillStyle + '|' + ctx.textAlign + '|' + ctx.textBaseline + '|' + text;
+    const crispImage = (ctx, text, kind) => {
+      const key = kind + '|' + ctx.font + '|' + ctx.fillStyle + '|' + ctx.textAlign + '|' + ctx.textBaseline + '|' + text;
       let hit = cache.get(key);
       if (hit) return hit;
       const px = pxOf(ctx);
@@ -914,6 +927,7 @@
       g.font = ctx.font; g.textAlign = al; g.textBaseline = bl; g.fillStyle = ctx.fillStyle;
       drawPlain(g, text, ax, ay, []);
       const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+      const curve = curves[kind];
       for (let i = 3; i < d.length; i += 4) d[i] = curve[d[i]];
       g.putImageData(img, 0, 0);
       hit = { c, ax, ay };
@@ -923,9 +937,10 @@
     };
     P.fillText = function (text, x, y, maxWidth) {
       if (!ours(this)) return fill.apply(this, arguments);
+      const kind = kindNow(this), crisp = crispFor(kind);
       if (snap || crisp) { x = Math.round(x); y = Math.round(y); }
       if (crisp && maxWidth === undefined) {
-        const im = crispImage(this, String(text));
+        const im = crispImage(this, String(text), kind);
         return this.drawImage(im.c, x - im.ax, y - im.ay);
       }
       return drawPlain(this, text, x, y, maxWidth === undefined ? [] : [maxWidth]);
