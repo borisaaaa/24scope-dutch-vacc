@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.25
+// @version      0.34.26
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.26
+// - CFL list: CA and VA are always there, not only for aircraft 24Scope considers to be on the approach
 // 0.34.25
 // - CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign with the list name under it, CA and VA instead of ILS (the tag shows CA / VA)
 // 0.34.24
@@ -547,6 +549,14 @@
         /(([\w$]+)\['kind'\]==='sector'\?[\w$]+:)([\w$]+)(,)/,
         (m, head, k, normal, comma) =>
           `${head}(['altitude','speed','heading','rate','exit','ils','coordination']['includes'](${k}['kind'])?${JSON.stringify(SETTINGS.valueListWidth)}:${normal})${comma}`);
+    }
+
+    // 3i) The CFL list always has the approach clearance (shown as CA / VA), as in EuroScope.
+    //     24Scope only offers it ("ILS") for aircraft it considers to be on the approach.
+    if (SETTINGS.euroscopeValueLists) {
+      apply('value lists: CA / VA always',
+        /(function [\w$]+\(([\w$]+)\)\{let \{\s*clearedForIls:([\w$]+),\s*arrivalListData:[\w$]+\s*\}=\2\['controllerData'\];)if\(!\3&&![\w$]+\(\2\)\)return\[\];/,
+        (m, head) => head);
     }
 
     // 3b) Ground: aircraft icons in groundIconColor (the tag items carry their own colours).

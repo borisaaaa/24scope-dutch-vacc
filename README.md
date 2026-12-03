@@ -2,15 +2,19 @@
 
 A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) look and behave like the Dutch vACC EuroScope profile.
 
-**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.25)** (you need Tampermonkey first, see below)
+**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.26)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.25**
+Current version: **0.34.26**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.26**
+
+- CFL list: CA and VA are always there, not only for aircraft 24Scope considers to be on the approach
+
 **0.34.25**
 
 - CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign with the list name under it, CA and VA instead of ILS (the tag shows CA / VA)
@@ -26,10 +30,6 @@ Current version: **0.34.25**
 **0.34.22**
 
 - Own font on the radar: edges in between soft and hard by default (customFontCrisp 0.5, 1 = hard pixels)
-
-**0.34.21**
-
-- Own font on the radar: hard pixel edges like EuroScope (setting customFontCrisp)
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -55,7 +55,7 @@ The script is made by boris020, not by the 24Scope developers. 24Scope changes o
 
 1. Install Tampermonkey from https://www.tampermonkey.net or from the extension store of your browser.
 2. Chrome and Edge only: allow Tampermonkey to run scripts. Open the extensions page (`chrome://extensions` or `edge://extensions`), open the details of Tampermonkey and switch on **Allow user scripts**. If you do not see that switch, switch on **Developer mode** at the top of the extensions page instead. Without this step the script is installed but never runs.
-3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.25)**. Tampermonkey opens a page with the script name and version.
+3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.26)**. Tampermonkey opens a page with the script name and version.
 4. Click **Install**.
 5. Open https://24scope.zedruc.net, or reload the tab if it was already open.
 
