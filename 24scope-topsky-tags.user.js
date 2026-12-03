@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.26
+// @version      0.34.27
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.27
+// - Runway choice after CA / VA: only the active arrival runways of the destination (station configuration, else ATIS)
 // 0.34.26
 // - CFL list: CA and VA are always there, not only for aircraft 24Scope considers to be on the approach
 // 0.34.25
@@ -557,6 +559,25 @@
       apply('value lists: CA / VA always',
         /(function [\w$]+\(([\w$]+)\)\{let \{\s*clearedForIls:([\w$]+),\s*arrivalListData:[\w$]+\s*\}=\2\['controllerData'\];)if\(!\3&&![\w$]+\(\2\)\)return\[\];/,
         (m, head) => head);
+    }
+
+    // 3j) Runway choice after CA (24Scope's ILS list): only the active arrival runways of the destination.
+    //     Active = the arrival runways set in the station configuration; when none are set there, the arrival
+    //     runways of the ATIS; when that gives none either, all runways (as 24Scope does).
+    if (SETTINGS.euroscopeValueLists) {
+      const cfg = find(/\[''\s*,\s*\.\.\.([\w$]+)\['getDepartureRunways'\]\(/);
+      const atis = src.match(/([\w$]+)=([\w$]+)\['get'\]\(([\w$]+)\['arriving'\]\),[\w$]+=\(\1\?([\w$]+)\(\3\['arriving'\],\1\['content'\]\)\?\.\['arr'\]:null\)\?\?\[\]/);
+      const atisMap = atis && atis[2], atisParse = atis && atis[4];
+      report.push(`info   arrival runways config=${cfg} atis=${atisMap}/${atisParse}`);
+      apply('CA runway list: active arrival runways only',
+        /function ([\w$]+)\(([\w$]+)\)\{return\(([\w$]+)\[\2\['flightplan'\]\?\.\['arriving'\]\?\?''\]\?\?\[\]\)\['map'\]\(([\w$]+)=>\4\['runway'\]\)\['sort'\]\(\);\}/,
+        (m, fn, ac, table, r) =>
+          `function ${fn}(${ac}){let __apt=${ac}['flightplan']?.['arriving']??'',` +
+          `__all=(${table}[__apt]??[])['map'](${r}=>${r}['runway'])['sort'](),__act=[];` +
+          `try{${cfg ? `if(typeof ${cfg}['getArrivalRunways']==='function')__act=${cfg}['getArrivalRunways'](__apt)||[];` : ''}` +
+          `${atisMap && atisParse ? `if(!__act['length']){let __a=${atisMap}['get'](__apt);__act=(__a?${atisParse}(__apt,__a['content'])?.['arr']:null)??[];}` : ''}` +
+          `}catch(__e){__act=[];}` +
+          `let __f=__all['filter'](__x=>__act['includes'](__x));return __f['length']?__f:__all;}`);
     }
 
     // 3b) Ground: aircraft icons in groundIconColor (the tag items carry their own colours).
