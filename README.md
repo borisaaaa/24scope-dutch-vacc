@@ -2,34 +2,36 @@
 
 A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) look and behave like the Dutch vACC EuroScope profile.
 
-**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.28)** (you need Tampermonkey first, see below)
+**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.32)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.28**
+Current version: **0.34.32**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.32**
+
+- Aircraft menu: Free is the first item under More
+
+**0.34.31**
+
+- Aircraft menu: a "Free" item under More, which does the same as Release
+- Fix: the page could freeze when a status name was rewritten to the same text
+
+**0.34.30**
+
+- Tag lists and menus show 11 rows before they scroll (was 15), so they are smaller
+- Dutch vACC theme selected again when the VATUK NODE theme was still active
+
+**0.34.29**
+
+- Tag lists and menus near the bottom of the screen move up so they stay above the Windows taskbar
+
 **0.34.28**
 
 - After using the VATUK NODE script, the Dutch vACC theme is selected again (the radar no longer stays grey)
-
-**0.34.27**
-
-- Runway choice after CA / VA: only the active arrival runways of the destination (station configuration, else ATIS)
-
-**0.34.26**
-
-- CFL list: CA and VA are always there, not only for aircraft 24Scope considers to be on the approach
-
-**0.34.25**
-
-- CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign with the list name under it, CA and VA instead of ILS (the tag shows CA / VA)
-
-**0.34.24**
-
-- Own font: airborne tags get softer edges than ground tags (customFontCrispAir 0.2, customFontCrisp 0.5 for the ground)
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -55,7 +57,7 @@ The script is made by boris020, not by the 24Scope developers. 24Scope changes o
 
 1. Install Tampermonkey from https://www.tampermonkey.net or from the extension store of your browser.
 2. Chrome and Edge only: allow Tampermonkey to run scripts. Open the extensions page (`chrome://extensions` or `edge://extensions`), open the details of Tampermonkey and switch on **Allow user scripts**. If you do not see that switch, switch on **Developer mode** at the top of the extensions page instead. Without this step the script is installed but never runs.
-3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.28)**. Tampermonkey opens a page with the script name and version.
+3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.32)**. Tampermonkey opens a page with the script name and version.
 4. Click **Install**.
 5. Open https://24scope.zedruc.net, or reload the tab if it was already open.
 
@@ -117,6 +119,7 @@ This table is generated from the script with every release, so it always matches
 | --- | --- | --- |
 | `tagStyle` | `EDITION` | the tag layout: 'dutch' (Dutch vACC EuroScope), 'vatuk' (VATSIM UK NODE) or null (24Scope's own layout) |
 | `vatuk` | `(several values, see the script)` | VATUK NODE style (tagStyle 'vatuk'): colours of the tags, the radar symbol, the history trail and the vSMR-style ground tags. |
+| `vatger` | `(several values, see the script)` | VATGER Langen Radar style (tagStyle 'vatger', TopSky COOPANS): light grey radar, tags coloured by state. |
 | `assumedColor` | `'#ACE8C0'` | tags you have assumed (inside your FIR); null keeps the 24Scope colour |
 | `unassumedInFirColor` | `'#FFFFFF'` | tags inside your FIR that you have not assumed; outside your FIR keeps the 24Scope green |
 | `sectorItemColor` | `'#E8E8E8'` | white next-sector / frequency item on line 1 |
@@ -138,14 +141,16 @@ This table is generated from the script with every release, so it always matches
 | `selectThemeOnce` | `true` | switch to that theme the first time (you can change it again in 24Scope) |
 | `euroscopeWindows` | `true` | EuroScope-style list windows, and the tag lists / menus in the TopSky colours |
 | `callsignMenuRightClickOnly` | `true` | the aircraft menu opens with a RIGHT click on the callsign only; a left-click does nothing, so double-clicking a ground callsign just expands the tag |
-| `callsignMenuMore` | `true` | aircraft menu (right-click the callsign) as in EuroScope: the main actions, then a "More" row that opens the rest when you hover it |
+| `callsignMenuMore` | `true` |  |
+| `menuFree` | `true` | a "Free" item under More in the aircraft menu: does the same as Release       // aircraft menu (right-click the callsign) as in EuroScope: the main actions, then a "More" row that opens the rest when you hover it |
 | `callsignMenuMoreItems` | `['STAR', 'XFL', 'ARC', 'Status', 'Stand', 'Runway', 'SID', 'Scratchpad', 'Flight plan']` | Items of the aircraft menu that go under "More" (24Scope's own labels); everything else stays on top. |
 | `callsignMenuLabels` | `{ 'Scratchpad': 'RMK', 'Flight plan': 'FPL', 'Mark': 'Highlight', 'Unmark': 'Highlight' }` | Shorter EuroScope names for some items (24Scope label -> shown label). |
 | `remarkDot` | `true` | show a remark with a leading dot (.B35) instead of 24Scope's slash (/B35), in the tags and in the lists |
 | `tagPlaceholders` | `false` | false: the empty XFL / ARC / STAR / RMK items are NOT shown in the hovered tag (set them from the aircraft menu, under More); true: show them in the tag as 24Scope does |
 | `euroscopeValueLists` | `true` | CFL / ASP / AHDG / ARC / XFL lists as in EuroScope: narrow, callsign and list name on top, CA / VA instead of ILS at the bottom |
 | `valueListWidth` | `80` | width of those lists in pixels (24Scope: 130) |
-| `popupRows` | `15` | rows in 24Scope's tag lists and menus before they scroll (24Scope: 9) |
+| `popupKeepOnScreen` | `true` | tag lists and menus are moved up / left so they stay above the Windows taskbar and inside the screen |
+| `popupRows` | `11` | rows in 24Scope's tag lists and menus before they scroll (24Scope: 9) |
 | `groundTagFontScale` | `1.15` | text of tags on the ground this many times the 24Scope tag font size (Interface > tag font size); 1 = the same size as in the air |
 | `groundTags` | `true` | EuroScope EHAM-style ground tags: callsign only, double-click the callsign to expand (see buildGround) |
 | `groundDepColor` | `'#51A8FF'` | departures on the ground: blue callsign |
