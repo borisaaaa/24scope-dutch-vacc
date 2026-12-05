@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.35
+// @version      0.34.36
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.36
+// - Own font: no longer squeezed too narrow. The extra narrowing is off by default (customFontWidth 1.0), so a real EuroScope font keeps its own width. Lower customFontWidth to narrow a wide font again
 // 0.34.35
 // - Sector indicator next to the callsign shows the short station code (IBCC_CTR -> BCC), or the next station while you have the track, with its frequency during a handoff
 // 0.34.34
@@ -185,7 +187,7 @@
     clamColor: '#F2E04A',         // yellow CLAM warning
     clamThresholdFt: 300,         // CLAM when this far from the cleared level and not moving towards it
     customFont: true,             // drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font
-    customFontWidth: 0.85,        // radar text in your own font takes this much of its normal width, closer to EuroScope (1 = as the font is). The letters keep their shape; only the space between them shrinks
+    customFontWidth: 1.0,         // radar text in your own font takes this much of its normal width (1 = the font's own width, best for a real EuroScope font). Below 1 narrows a wide font by taking space out between the letters, so they keep their shape
     customFontSharp: true,        // radar text in your own font is put on whole pixels, which makes it sharper
     customFontCrisp: 0.5,         // edges of GROUND tag text in your own font: 0 = soft (browser), 1 = hard pixels like EuroScope, in between = sharper but smooth
     customFontCrispAir: 0.2,      // the same for AIRBORNE tags and other radar text (smaller text looks blocky sooner, so softer by default)

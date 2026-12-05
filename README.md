@@ -2,15 +2,19 @@
 
 A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) look and behave like the Dutch vACC EuroScope profile.
 
-**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.35)** (you need Tampermonkey first, see below)
+**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.36)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.35**
+Current version: **0.34.36**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.36**
+
+- Own font: no longer squeezed too narrow. The extra narrowing is off by default (customFontWidth 1.0), so a real EuroScope font keeps its own width. Lower customFontWidth to narrow a wide font again
+
 **0.34.35**
 
 - Sector indicator next to the callsign shows the short station code (IBCC_CTR -> BCC), or the next station while you have the track, with its frequency during a handoff
@@ -26,11 +30,6 @@ Current version: **0.34.35**
 **0.34.32**
 
 - Aircraft menu: Free is the first item under More
-
-**0.34.31**
-
-- Aircraft menu: a "Free" item under More, which does the same as Release
-- Fix: the page could freeze when a status name was rewritten to the same text
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -56,7 +55,7 @@ The script is made by boris020, not by the 24Scope developers. 24Scope changes o
 
 1. Install Tampermonkey from https://www.tampermonkey.net or from the extension store of your browser.
 2. Chrome and Edge only: allow Tampermonkey to run scripts. Open the extensions page (`chrome://extensions` or `edge://extensions`), open the details of Tampermonkey and switch on **Allow user scripts**. If you do not see that switch, switch on **Developer mode** at the top of the extensions page instead. Without this step the script is installed but never runs.
-3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.35)**. Tampermonkey opens a page with the script name and version.
+3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.36)**. Tampermonkey opens a page with the script name and version.
 4. Click **Install**.
 5. Open https://24scope.zedruc.net, or reload the tab if it was already open.
 
@@ -131,7 +130,7 @@ This table is generated from the script with every release, so it always matches
 | `clamColor` | `'#F2E04A'` | yellow CLAM warning |
 | `clamThresholdFt` | `300` | CLAM when this far from the cleared level and not moving towards it |
 | `customFont` | `true` | drag a font file (.ttf / .otf) onto the 24Scope page to use it for the tags, lists and menus; it is kept in this browser only. Drag another one to replace it; false = 24Scope's own font |
-| `customFontWidth` | `0.85` | radar text in your own font takes this much of its normal width, closer to EuroScope (1 = as the font is). The letters keep their shape; only the space between them shrinks |
+| `customFontWidth` | `1.0` | radar text in your own font takes this much of its normal width (1 = the font's own width, best for a real EuroScope font). Below 1 narrows a wide font by taking space out between the letters, so they keep their shape |
 | `customFontSharp` | `true` | radar text in your own font is put on whole pixels, which makes it sharper |
 | `customFontCrisp` | `0.5` | edges of GROUND tag text in your own font: 0 = soft (browser), 1 = hard pixels like EuroScope, in between = sharper but smooth |
 | `customFontCrispAir` | `0.2` | the same for AIRBORNE tags and other radar text (smaller text looks blocky sooner, so softer by default) |
