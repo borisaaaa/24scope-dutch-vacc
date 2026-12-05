@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.33
+// @version      0.34.35
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,10 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.35
+// - Sector indicator next to the callsign shows the short station code (IBCC_CTR -> BCC), or the next station while you have the track, with its frequency during a handoff
+// 0.34.34
+// - Stand: as observer 24Scope is asked to save only once, not for every aircraft, so there is no longer a stack of "Observers cannot make changes" messages
 // 0.34.33
 // - Departure list: the stand of a departure standing still on the ground is filled in from 24Scope's airport map (shown grey as observer, saved as controller)
 // 0.34.32
@@ -136,7 +140,7 @@
       notified: '#0F78C8',        // tags in your airspace that you have not assumed (notified / coordinated)
       unconcerned: '#C87DAA',     // tags outside your airspace
       optional: '#8C8C8C',        // grey items: climb rate, values not set yet, items shown only while hovered
-      sectorIndicator: '#0F78C8', // SI: next sector / unit
+      sectorIndicator: '#0F78C8', // SI: next sector / unit (short code like BCC)
       runway: '#008C00',          // confirmed arrival runway
       warning: '#FAA200',         // L / H / J wake category, warnings
       sqi: '#9B9B00',             // squawk indicator line
@@ -198,6 +202,8 @@
     autoStand: true,
     standMaxDistance: 8,          // how far (in airport map units) an aircraft may be from a stand number
     standLocalTest: false,        // TEST only: show the found stand as a value in your own list, nothing sent to the server (for checking while observing). Leave false in normal use
+    siStationCode: true,          // sector indicator: show the short code of the station that has the track (IBCC_CTR -> BCC), or the next station while you have it
+    siFrequency: true,            // show the next frequency next to that code during a handoff (BCC 128.600)
     // Items of the aircraft menu that go under "More" (24Scope's own labels); everything else stays on top.
     callsignMenuMoreItems: ['STAR', 'XFL', 'ARC', 'Status', 'Stand', 'Runway', 'SID', 'Scratchpad', 'Flight plan'],
     // Shorter EuroScope names for some items (24Scope label -> shown label).
@@ -510,14 +516,8 @@
 
     // Line 1: callsign; the next sector (short) or the frequency while a handoff is blinking.
     const row1 = [take('callsign') || { id: 'callsign', text: callsignOf(a) }];
-    const sec = take('next_sector_indicator');
-    if (shown(sec)) {
-      if (sec.dim) { if (detail) row1.push(sec); }
-      else if (detail || mine || sec.color || sec.blink) {
-        const parts = String(sec.text).trim().split(/\s+/);
-        row1.push({ ...sec, text: sec.blink && parts[1] ? parts[1] : parts[0], color: sec.color || SETTINGS.sectorItemColor });
-      }
-    }
+    const si1 = siField(a, mine, take('next_sector_indicator'), detail, SETTINGS.sectorItemColor);
+    if (si1) row1.push(si1);
 
     // Line 2: level + trend, cleared level, then exit level and rate.
     const vs = a.verticalSpeed || 0;
@@ -634,11 +634,9 @@
     const indicators = (native.indicators || []).filter((x) => x.id !== 'cleared_to_land');
 
     const row1 = [take('callsign') || { id: 'callsign', text: callsignOf(a) }];
-    const sec = take('next_sector_indicator');
-    if (shown(sec) && !sec.dim && (detail || mine || sec.color || sec.blink)) {
-      const parts = String(sec.text).trim().split(/\s+/);
-      row1.push({ ...sec, text: sec.blink && parts[1] ? parts[1] : parts[0] });
-    }
+    // Sector indicator: the short code of the controlling / next station, with its frequency during a handoff.
+    const siU = siField(a, mine, take('next_sector_indicator'), detail, null);
+    if (siU) row1.push(siU);
 
     const vs = a.verticalSpeed || 0;
     used.add('vertical_speed');
@@ -776,6 +774,48 @@
     if (window.__acTable) wakeCache.set(key, w);
     return w;
   }
+  // Short identifier of an ATC24 station: IBCC_CTR -> BCC, IRFD_TWR -> RFD, a frequency or short code stays as it is.
+  const stationId = (name) => {
+    const s = String(name || '').trim();
+    if (!s || /^\d/.test(s)) return s;
+    const base = s.split('_')[0];
+    return base.length >= 4 && /^I/.test(base) ? base.slice(1) : base;
+  };
+  // The station shown on the sector-indicator line:
+  //   you have the track   -> the next sector / the station you are handing off to
+  //   someone else has it  -> the station that has it
+  function sectorStation(a, mine) {
+    const cd = a.controllerData || {};
+    if (mine) {
+      let next = cd.handoffTo;
+      try { next = next || (a.tag && a.tag.getNextSectorStation && a.tag.getNextSectorStation()); } catch (e) {}
+      return next || '';
+    }
+    return cd.assumedBy || cd.handoffFrom || '';
+  }
+  const stationFreq = (name) => { try { return (window.__stationFreq && window.__stationFreq[name]) || ''; } catch (e) { return ''; } };
+  // The sector-indicator field for any tag style: the short station code (+ frequency during a handoff), or the
+  // station 24Scope itself put there, shortened. Langen SI: when you have the track it shows the next station /
+  // frequency, otherwise the unit that has it. Returns null when there is nothing to show.
+  function siField(a, mine, sec, detail, color) {
+    if (SETTINGS.siStationCode !== false) {
+      const stn = sectorStation(a, mine);
+      if (stn) {
+        const cd = a.controllerData || {};
+        const handing = cd.handoffTo === stn || cd.handoffFrom === stn;
+        let text = stationId(stn);
+        if (SETTINGS.siFrequency !== false && handing) { const f = stationFreq(stn); if (f) text += ' ' + f; }
+        return { ...(sec || { id: 'next_sector_indicator' }), text, dim: false, color: color || (sec && sec.color) };
+      }
+    }
+    if (shown(sec) && !sec.dim && (detail || mine || sec.color || sec.blink)) {
+      const parts = String(sec.text).trim().split(/\s+/);
+      const raw = sec.blink && parts[1] ? parts[1] : parts[0];
+      return { ...sec, text: SETTINGS.siStationCode !== false ? stationId(raw) : raw, color: color || sec.color };
+    }
+    return null;
+  }
+
   function buildVatgerAir(tag, native, h) {
     const a = tag.aircraft, cd = a.controllerData || {}, fp = a.flightplan || {};
     const f = nativeMap(native);
@@ -799,11 +839,8 @@
 
     // Line 1: callsign, SI, (type), wake, ground speed.
     const row1 = [take('callsign') || { id: 'callsign', text: callsignOf(a) }];
-    const sec = take('next_sector_indicator');
-    if (shown(sec) && (!sec.dim || detail)) {
-      const parts = String(sec.text).trim().split(/\s+/);
-      row1.push({ ...sec, text: sec.blink && parts[1] ? parts[1] : parts[0], color: sec.color && sec.blink ? sec.color : G.sectorIndicator });
-    }
+    const siG = siField(a, mine, take('next_sector_indicator'), detail, G.sectorIndicator);
+    if (siG) row1.push(siG);
     if (detail) row1.push({ ...(take('aircraft_type') || { id: 'aircraft_type' }), text: typeOf(a, h), dim: false });
     const wtc = take('wake_turbulence_category');
     let w = shown(wtc) && !wtc.dim ? String(wtc.text).trim().toUpperCase() : '';
@@ -1304,6 +1341,13 @@
         /(function [\w$]+\(([\w$]+)\)\{let \{ctx:[\w$]+\}=[\w$]+;if\([\w$]+===null\)return;)if\(([\w$]+)\(\2\['aircraft'\]\)\|\|([\w$]+)\(\2\['aircraft'\]\)\)\{\2\['layout'\]=null;return;\}/,
         (m, head, tag, f1, f2) => `${head}{let __a=${tag}['aircraft'],__h1=${f1}(__a),__h2=!__h1&&${f2}(__a);` +
           `if((__h1||__h2)&&!(window.__keepTag&&window.__keepTag(${tag},__h1?${f1}:${f2}))){${tag}['layout']=null;return;}}`);
+    }
+
+    // Expose 24Scope's station -> frequency map (built for the Station List), for the sector indicator.
+    if (SETTINGS.siStationCode !== false) {
+      apply('station frequency map',
+        /(\{'station':([\w$]+),'frequency':)([\w$]+)(\[\2\])/,
+        (m, head, stn, freq, idx) => `${head}(window.__stationFreq=${freq})${idx}`);
     }
 
     return { src, report };
@@ -1811,22 +1855,32 @@
         if (!m) continue;
         const near = nearestStands(st, m);
         const ok = near[0] && near[0].d < STAND.maxDistance && (!near[1] || near[0].d < near[1].d * 0.8);
-        if (ok) {
-          standLocal.set(a.playername, near[0].name);   // always shown on your own screen (grey) in the departure list
-          // Saved for everyone through 24Scope, unless that did not stick before (as observer 24Scope does not
-          // keep it, and trying again would only make the stand flicker).
-          if ((standFails.get(a.playername) || 0) < 1) {
-            standLastTry.set(a.playername, now);
-            window.__setStandFn(a, near[0].name);
-            setTimeout(() => {
-              const dl2 = (a.controllerData && a.controllerData.departureListData) || {};
-              if (!dl2.stand) standFails.set(a.playername, (standFails.get(a.playername) || 0) + 1);
-            }, 4000);
-          }
+        if (!ok) continue;
+        standLocal.set(a.playername, near[0].name);   // always shown on your own screen (grey) in the departure list
+        // Saving goes through 24Scope. The very first save is a probe: if it does not stick (you are an observer,
+        // 24Scope shows "Observers cannot make changes"), saving is switched off for the rest of the session, so
+        // there is only ever one message and the stand is only shown locally from then on.
+        if (standSave === -1) continue;                 // known observer / cannot save: local only
+        if (standSave === 0) {
+          if (standProbing) continue;                   // one probe at a time
+          standProbing = true;
+          standLastTry.set(a.playername, now);
+          window.__setStandFn(a, near[0].name);
+          setTimeout(() => {
+            const dl2 = (a.controllerData && a.controllerData.departureListData) || {};
+            standSave = dl2.stand ? 1 : -1;
+            standProbing = false;
+          }, 4000);
+          continue;
         }
+        // Saving works: fill in every eligible aircraft, once each.
+        if (now - (standLastTry.get(a.playername) || 0) < 15000) continue;
+        standLastTry.set(a.playername, now);
+        window.__setStandFn(a, near[0].name);
       } catch (e) {}
     }
   }
+  let standSave = 0, standProbing = false;   // 0 = not tried, 1 = saving works, -1 = cannot save (observer)
 
   const standDone = new Set();
   // The departure list of any style: show the stand found on the map as grey placeholder text while the field is

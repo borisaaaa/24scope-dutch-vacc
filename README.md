@@ -2,15 +2,23 @@
 
 A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) look and behave like the Dutch vACC EuroScope profile.
 
-**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.33)** (you need Tampermonkey first, see below)
+**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.35)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.33**
+Current version: **0.34.35**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.35**
+
+- Sector indicator next to the callsign shows the short station code (IBCC_CTR -> BCC), or the next station while you have the track, with its frequency during a handoff
+
+**0.34.34**
+
+- Stand: as observer 24Scope is asked to save only once, not for every aircraft, so there is no longer a stack of "Observers cannot make changes" messages
+
 **0.34.33**
 
 - Departure list: the stand of a departure standing still on the ground is filled in from 24Scope's airport map (shown grey as observer, saved as controller)
@@ -23,15 +31,6 @@ Current version: **0.34.33**
 
 - Aircraft menu: a "Free" item under More, which does the same as Release
 - Fix: the page could freeze when a status name was rewritten to the same text
-
-**0.34.30**
-
-- Tag lists and menus show 11 rows before they scroll (was 15), so they are smaller
-- Dutch vACC theme selected again when the VATUK NODE theme was still active
-
-**0.34.29**
-
-- Tag lists and menus near the bottom of the screen move up so they stay above the Windows taskbar
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -57,7 +56,7 @@ The script is made by boris020, not by the 24Scope developers. 24Scope changes o
 
 1. Install Tampermonkey from https://www.tampermonkey.net or from the extension store of your browser.
 2. Chrome and Edge only: allow Tampermonkey to run scripts. Open the extensions page (`chrome://extensions` or `edge://extensions`), open the details of Tampermonkey and switch on **Allow user scripts**. If you do not see that switch, switch on **Developer mode** at the top of the extensions page instead. Without this step the script is installed but never runs.
-3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.33)**. Tampermonkey opens a page with the script name and version.
+3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.35)**. Tampermonkey opens a page with the script name and version.
 4. Click **Install**.
 5. Open https://24scope.zedruc.net, or reload the tab if it was already open.
 
@@ -146,6 +145,8 @@ This table is generated from the script with every release, so it always matches
 | `autoStand` | `true` | Stand (departure list): fill in the stand of a departure standing still on the ground, read from the stand numbers on 24Scope's airport map. Works in every style. As ground / delivery it is saved and shared; as observer it is only shown in grey on your own screen. |
 | `standMaxDistance` | `8` | how far (in airport map units) an aircraft may be from a stand number |
 | `standLocalTest` | `false` | TEST only: show the found stand as a value in your own list, nothing sent to the server (for checking while observing). Leave false in normal use |
+| `siStationCode` | `true` | sector indicator: show the short code of the station that has the track (IBCC_CTR -> BCC), or the next station while you have it |
+| `siFrequency` | `true` | show the next frequency next to that code during a handoff (BCC 128.600) |
 | `callsignMenuMoreItems` | `['STAR', 'XFL', 'ARC', 'Status', 'Stand', 'Runway', 'SID', 'Scratchpad', 'Flight plan']` | Items of the aircraft menu that go under "More" (24Scope's own labels); everything else stays on top. |
 | `callsignMenuLabels` | `{ 'Scratchpad': 'RMK', 'Flight plan': 'FPL', 'Mark': 'Highlight', 'Unmark': 'Highlight' }` | Shorter EuroScope names for some items (24Scope label -> shown label). |
 | `remarkDot` | `true` | show a remark with a leading dot (.B35) instead of 24Scope's slash (/B35), in the tags and in the lists |
