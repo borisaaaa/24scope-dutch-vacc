@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.36
+// @version      0.34.37
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,8 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.37
+// - Heading lines (hold the AHDG field): the assigned heading is a solid cyan line and the heading actually flown a cyan dashed line, as on the radar picture
 // 0.34.36
 // - Own font: no longer squeezed too narrow. The extra narrowing is off by default (customFontWidth 1.0), so a real EuroScope font keeps its own width. Lower customFontWidth to narrow a wide font again
 // 0.34.35
@@ -241,6 +243,10 @@
     headingHoldColor: null,       // colour of that line; null = the same green as the radar track lines
     headingHoldAssignedWidth: 1.5, // thickness of the solid assigned-heading (AHDG) line
     headingHoldTolerance: 5,      // degrees: hide the dashed flown-heading line once it is this close to the assigned heading
+    headingAssignedColor: '#19E6E6', // Dutch vACC: colour of the solid assigned-heading (AHDG) line (cyan, as on the radar picture). VATUK and VATGER keep their own assigned colour
+    headingFlownColor: '#19E6E6', // the heading actually flown: colour of its dashed line, used in every edition (cyan)
+    headingFlownDash: [14, 7],    // dash pattern of that flown-heading line: long dashes with a short gap
+    headingFlownWidth: 1.5,       // thickness of the flown-heading dashed line
     valueListRightClickOnly: true, // the CFL / ASP / AHD / ARC / XFL lists open with the RIGHT mouse button only; a left-click on those items does nothing (dragging the heading for a vector still works)
     previewAssume: true,          // observer-only VISUAL preview: right-click the callsign and pick Assume (or hover the tag and press A / Tab) to show its tag as assumed, and Release to undo. Sends nothing to the server.
     observerMenus: true,          // show the right-click aircraft menu (assume / vector / direct-to ...) even as observer; its Assume drives the preview, nothing is sent to the server.
@@ -1310,7 +1316,9 @@
     if (SETTINGS.headingHold) {
       const uVar = find(/([\w$]+)\['value'\]\['radar'\]\['primaryColor'\]/);
       // Line colour: the setting if given, otherwise the radar's own line colour (green), so it matches the track lines.
-      const colExpr = VATUK && V.headingLineColor ? JSON.stringify(V.headingLineColor)
+      const DUTCH = !VATUK && !VATGER;
+      const colExpr = DUTCH && SETTINGS.headingAssignedColor ? JSON.stringify(SETTINGS.headingAssignedColor)
+        : VATUK && V.headingLineColor ? JSON.stringify(V.headingLineColor)
         : SETTINGS.headingHoldColor ? JSON.stringify(SETTINGS.headingHoldColor)
         : (uVar ? `${uVar}['value']['radar']['primaryColor']` : "'#FFFFFF'");
       if (vVar) {
@@ -1323,7 +1331,7 @@
             `let __ln=function(__h,__dash,__w,__c){${ctx}['beginPath'](),${ctx}['setLineDash'](__dash),${ctx}['lineWidth']=__w;if(__c)${ctx}['strokeStyle']=__c;` +
             `let __r=(__h-0x5a)*Math.PI/0xb4,__len=0x1388;${ctx}['moveTo'](__p['x'],__p['y']),${ctx}['lineTo'](__p['x']+Math.cos(__r)*__len,__p['y']+Math.sin(__r)*__len),${ctx}['stroke']();};` +
             `__ln(__ap,[],${JSON.stringify(SETTINGS.headingHoldAssignedWidth || 1.5)});` +
-            `if(Math.abs((((__hd-__ap)%0x168)+0x21c)%0x168-0xb4)>${JSON.stringify(SETTINGS.headingHoldTolerance == null ? 5 : SETTINGS.headingHoldTolerance)})__ln(__hd,${JSON.stringify(VATUK ? (V.headingFlownDash || [11, 6]) : [6, 4])},${VATUK ? 1.5 : 1}${VATUK && V.headingFlownColor ? ',' + JSON.stringify(V.headingFlownColor) : ''});` +
+            `if(Math.abs((((__hd-__ap)%0x168)+0x21c)%0x168-0xb4)>${JSON.stringify(SETTINGS.headingHoldTolerance == null ? 5 : SETTINGS.headingHoldTolerance)})__ln(__hd,${JSON.stringify(SETTINGS.headingFlownDash || [14, 7])},${JSON.stringify(SETTINGS.headingFlownWidth || 1.5)},${JSON.stringify(SETTINGS.headingFlownColor || '#19E6E6')});` +
             `${ctx}['restore']();}catch(__e){}}`);
       } else {
         report.push('FAILED heading-hold draw (screen helper not found)');

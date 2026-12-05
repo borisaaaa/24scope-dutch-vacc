@@ -2,15 +2,19 @@
 
 A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) look and behave like the Dutch vACC EuroScope profile.
 
-**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.36)** (you need Tampermonkey first, see below)
+**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.37)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.36**
+Current version: **0.34.37**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.37**
+
+- Heading lines (hold the AHDG field): the assigned heading is a solid cyan line and the heading actually flown a cyan dashed line, as on the radar picture
+
 **0.34.36**
 
 - Own font: no longer squeezed too narrow. The extra narrowing is off by default (customFontWidth 1.0), so a real EuroScope font keeps its own width. Lower customFontWidth to narrow a wide font again
@@ -26,10 +30,6 @@ Current version: **0.34.36**
 **0.34.33**
 
 - Departure list: the stand of a departure standing still on the ground is filled in from 24Scope's airport map (shown grey as observer, saved as controller)
-
-**0.34.32**
-
-- Aircraft menu: Free is the first item under More
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -55,7 +55,7 @@ The script is made by boris020, not by the 24Scope developers. 24Scope changes o
 
 1. Install Tampermonkey from https://www.tampermonkey.net or from the extension store of your browser.
 2. Chrome and Edge only: allow Tampermonkey to run scripts. Open the extensions page (`chrome://extensions` or `edge://extensions`), open the details of Tampermonkey and switch on **Allow user scripts**. If you do not see that switch, switch on **Developer mode** at the top of the extensions page instead. Without this step the script is installed but never runs.
-3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.36)**. Tampermonkey opens a page with the script name and version.
+3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.37)**. Tampermonkey opens a page with the script name and version.
 4. Click **Install**.
 5. Open https://24scope.zedruc.net, or reload the tab if it was already open.
 
@@ -170,6 +170,10 @@ This table is generated from the script with every release, so it always matches
 | `headingHoldColor` | `null` | colour of that line; null = the same green as the radar track lines |
 | `headingHoldAssignedWidth` | `1.5` | thickness of the solid assigned-heading (AHDG) line |
 | `headingHoldTolerance` | `5` | degrees: hide the dashed flown-heading line once it is this close to the assigned heading |
+| `headingAssignedColor` | `'#19E6E6'` | Dutch vACC: colour of the solid assigned-heading (AHDG) line (cyan, as on the radar picture). VATUK and VATGER keep their own assigned colour |
+| `headingFlownColor` | `'#19E6E6'` | the heading actually flown: colour of its dashed line, used in every edition (cyan) |
+| `headingFlownDash` | `[14, 7]` | dash pattern of that flown-heading line: long dashes with a short gap |
+| `headingFlownWidth` | `1.5` | thickness of the flown-heading dashed line |
 | `valueListRightClickOnly` | `true` | the CFL / ASP / AHD / ARC / XFL lists open with the RIGHT mouse button only; a left-click on those items does nothing (dragging the heading for a vector still works) |
 | `previewAssume` | `true` | observer-only VISUAL preview: right-click the callsign and pick Assume (or hover the tag and press A / Tab) to show its tag as assumed, and Release to undo. Sends nothing to the server. |
 | `observerMenus` | `true` | show the right-click aircraft menu (assume / vector / direct-to ...) even as observer; its Assume drives the preview, nothing is sent to the server. |
