@@ -2,15 +2,20 @@
 
 A userscript by **boris020** that makes [24Scope](https://24scope.zedruc.net) look and behave like the Dutch vACC EuroScope profile.
 
-**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.37)** (you need Tampermonkey first, see below)
+**[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.38)** (you need Tampermonkey first, see below)
 
 <!-- auto:version -->
-Current version: **0.34.37**
+Current version: **0.34.38**
 <!-- /auto:version -->
 
 ## Latest changes
 
 <!-- auto:changelog -->
+**0.34.38**
+
+- Works again with the new 24Scope build: the site is now split into several files, and every one of them is patched
+- Tag box, ground tags, sector lines, heading tool and heading lines fitted to the changed drawing code of 24Scope
+
 **0.34.37**
 
 - Heading lines (hold the AHDG field): the assigned heading is a solid cyan line and the heading actually flown a cyan dashed line, as on the radar picture
@@ -26,10 +31,6 @@ Current version: **0.34.37**
 **0.34.34**
 
 - Stand: as observer 24Scope is asked to save only once, not for every aircraft, so there is no longer a stack of "Observers cannot make changes" messages
-
-**0.34.33**
-
-- Departure list: the stand of a departure standing still on the ground is filled in from 24Scope's airport map (shown grey as observer, saved as controller)
 <!-- /auto:changelog -->
 
 Older versions are listed under [Releases](https://github.com/borisaaaa/24scope-dutch-vacc/releases).
@@ -55,7 +56,7 @@ The script is made by boris020, not by the 24Scope developers. 24Scope changes o
 
 1. Install Tampermonkey from https://www.tampermonkey.net or from the extension store of your browser.
 2. Chrome and Edge only: allow Tampermonkey to run scripts. Open the extensions page (`chrome://extensions` or `edge://extensions`), open the details of Tampermonkey and switch on **Allow user scripts**. If you do not see that switch, switch on **Developer mode** at the top of the extensions page instead. Without this step the script is installed but never runs.
-3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.37)**. Tampermonkey opens a page with the script name and version.
+3. Click **[Install the script](https://raw.githubusercontent.com/borisaaaa/24scope-dutch-vacc/main/24scope-topsky-tags.user.js?v=0.34.38)**. Tampermonkey opens a page with the script name and version.
 4. Click **Install**.
 5. Open https://24scope.zedruc.net, or reload the tab if it was already open.
 

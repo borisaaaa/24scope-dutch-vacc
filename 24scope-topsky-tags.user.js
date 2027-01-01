@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         24Scope – Dutch vACC / TopSky style
 // @namespace    https://24scope.zedruc.net/
-// @version      0.34.37
+// @version      0.34.38
 // @description  Makes 24Scope look and behave like the Dutch vACC EuroScope profile: Dutch tag layout on top of 24Scope's own tag items, EuroScope-style hover and selection box, CLAM warning, observer preview, Dutch colour theme, dashed sector lines and EuroScope-style list windows.
 // @author       boris020
 // @homepageURL  https://github.com/borisaaaa/24scope-dutch-vacc
@@ -17,6 +17,9 @@
 // The release notes and the "Latest changes" part of the README are taken from this block.
 // Newest version first; one "// - ..." line per change.
 //
+// 0.34.38
+// - Works again with the new 24Scope build: the site is now split into several files, and every one of them is patched
+// - Tag box, ground tags, sector lines, heading tool and heading lines fitted to the changed drawing code of 24Scope
 // 0.34.37
 // - Heading lines (hold the AHDG field): the assigned heading is a solid cyan line and the heading actually flown a cyan dashed line, as on the radar picture
 // 0.34.36
@@ -994,14 +997,32 @@
   // ---------- Patches ----------
   // The 24Scope bundle is obfuscated, so variable names change on every release.
   // Every patch therefore matches on stable string literals and captures the variable names.
-  function patchBundle(src) {
+  // 24Scope is split into several files (chunks). Every patch is tried on each of them, and a variable that
+  // lives in another file than the code that needs it is reached through window.__tsRef (filled at the end
+  // of its own file). `input` is one source text, or an object { file name: source text }.
+  function patchBundle(input) {
+    const mods = typeof input === 'string' ? { main: input } : { ...input };
+    const names = Object.keys(mods);
     const report = [];
+    const refs = {};       // key -> { v: variable name, mod: file }
+    let cur = null;        // the file being patched right now
     const apply = (name, re, fn) => {
-      const before = src;
-      src = src.replace(re, fn);
-      report.push(`${before === src ? 'FAILED ' : 'ok     '}${name}`);
+      for (const n of names) {
+        cur = n;
+        const before = mods[n];
+        const after = before.replace(re, fn);
+        if (after !== before) { mods[n] = after; cur = null; report.push(`ok     ${name}`); return; }
+      }
+      cur = null;
+      report.push(`FAILED ${name}`);
     };
-    const find = (re, group = 1) => { const m = src.match(re); return m ? m[group] : null; };
+    const findIn = (re) => { for (const n of names) { const m = mods[n].match(re); if (m) return { m, mod: n }; } return null; };
+    const find = (re, group = 1) => { const r = findIn(re); return r ? r.m[group] : null; };
+    // Remember a file-level variable; use(key) gives the expression that reaches it from the file being patched.
+    const share = (key, re, group = 1) => { const r = findIn(re); if (r) refs[key] = { v: r.m[group], mod: r.mod }; return r ? r.m[group] : null; };
+    const use = (key) => { const r = refs[key]; return !r ? null : r.mod === cur ? r.v : `window.__tsRef['${key}']`; };
+    // 24Scope's own line / label colour: the theme colour, or a style value or helper that falls back to it.
+    const COL = "(?:[\\w$]+\\['value'\\]\\['radar'\\]\\['primaryColor'\\]|[\\w$]+\\(\\))";
     const PV = (ac) => `(window.__pv&&window.__pv(${ac}))`;
     // Tag items that open a list of assigned values.
     const VALUE_ITEMS = '/^(altitude|cleared_altitude|ground_speed|assigned_speed|heading|assigned_heading|assigned_rate|vertical_speed|exit_altitude)$/';
@@ -1009,16 +1030,16 @@
     const TOGGLE = (ac) => `(window.__demoAssumed.has(${ac}['playername'])?window.__demoAssumed['delete'](${ac}['playername']):window.__demoAssumed['add'](${ac}['playername']))`;
 
     // For the F keybind: the selected-aircraft ref and the flightplan window (taken from the tag menu's "Flight plan" item).
-    const fplM = src.match(/'label':'Flight\\x20plan','run':\(\)=>\{([\w$]+)\['value'\]=[\w$]+,([\w$]+)\['value'\]\['shown'\]=!0x0;\}/);
-    const selVar = fplM && fplM[1];
-    const fplWin = fplM && fplM[2];
-    const fplHook = (SETTINGS.keybinds && selVar && fplWin)
-      ? `window.__openFPL=window.__openFPL||function(__ac){try{if(__ac)${selVar}['value']=__ac;${fplWin}['value']['shown']=!0x0;}catch(__e){}};`
-      : '';
-    report.push(`info   flightplan keybind sel=${selVar} window=${fplWin} ${fplHook ? 'wired' : 'OFF'}`);
+    const FPL_RE = /'label':'Flight\\x20plan','run':\(\)=>\{([\w$]+)\['value'\]=[\w$]+,([\w$]+)\['value'\]\['shown'\]=!0x0;\}/;
+    const selVar = share('sel', FPL_RE, 1);
+    const fplWin = share('fplWin', FPL_RE, 2);
+    if (SETTINGS.keybinds && selVar && fplWin) {
+      window.__openFPL = (ac) => { try { const r = window.__tsRef; if (ac) r.sel.value = ac; r.fplWin.value.shown = true; } catch (e) { /* not loaded yet */ } };
+    }
+    report.push(`info   flightplan keybind sel=${selVar} window=${fplWin} ${SETTINGS.keybinds && selVar && fplWin ? 'wired' : 'OFF'}`);
 
     // For the heading-hold line: the world->screen transform.
-    const vVar = find(/'mapStartPos':[\w$]+,'mapEndPos':[\w$]+,'startPos':([\w$]+)\(/);
+    const vVar = share('screen', /'mapStartPos':[\w$]+,'mapEndPos':[\w$]+,'startPos':([\w$]+)\(/);
     report.push(`info   heading-hold helpers screen=${vVar}`);
 
     // Name of the variable that holds the tag colour in the tag drawing function.
@@ -1027,22 +1048,22 @@
     // 1) Tag layout. 24Scope builds its tag in the "rows" getter; that getter is kept as "__nativeRows"
     //    and the new "rows" hands its result to the Dutch builder, which re-arranges the same fields.
     {
-      const types = find(/\{'id':'aircraft_type','text':([\w$]+)\['get'\]\([\w$]+\['aircraftType'\]\)\|\|/);
+      const types = share('types', /\{'id':'aircraft_type','text':([\w$]+)\['get'\]\([\w$]+\['aircraftType'\]\)\|\|/);
       // 24Scope's list with one entry per pilot (playerName, gate, ...); used for the stand and the pilot's squawk.
-      const pilots = find(/([\w$]+)\['value'\]\['find'\]\(([\w$]+)=>\2\['playerName'\]===/);
+      const pilots = share('pilots', /([\w$]+)\['value'\]\['find'\]\(([\w$]+)=>\2\['playerName'\]===/);
       // The function 24Scope uses to save a stand (the STAND popup's input), and its world -> screen function.
-      const standFn = find(/'input':\{'placeholder':'stand','value':[\w$]+,'submit':([\w$]+)=>([\w$]+)\([\w$]+,\1\)\}/, 2);
+      const standFn = share('setStand', /'input':\{'placeholder':'stand','value':[\w$]+,'submit':([\w$]+)=>([\w$]+)\([\w$]+,\1\)\}/, 2);
       report.push(`info   pilot list=${pilots} stand setter=${standFn} screen=${vVar}`);
       // 24Scope's aircraft table ({name, icao, w = wake category, iconScale}), for the wake category of every type.
-      const acTable = find(/([\w$]+)=\[\{'name':'[^']*','icao':'[^']*','w':'[A-Z]'/);
+      const acTable = share('acTable', /([\w$]+)=\[\{'name':'[^']*','icao':'[^']*','w':'[A-Z]'/);
       report.push(`info   aircraft table=${acTable}`);
-      var __expose = (acTable ? `window.__acTable=${acTable};` : '') + (pilots ? `window.__pilots=${pilots};` : '') + (standFn ? `window.__setStandFn=${standFn};` : '') + (vVar ? `window.__toScreen=${vVar};` : '');
+      share('stationFreq', /\{'station':([\w$]+),'frequency':([\w$]+)\[\1\]/, 2);
       report.push(`info   helpers types=${types} tagColor=${tagColorVar}`);
       apply('tag layout (' + SETTINGS.tagStyle + (SETTINGS.groundTags ? ' + ground' : '') + ')',
         /get\['rows'\]\(\)\{/,
         () => `get['rows'](){let __n=this['__nativeRows'];try{if(window.__topskyBuild){` +
-          `let __r=window.__topskyBuild(this,__n,{'types':${types || 'null'}});if(__r)return __r;}}catch(__e){}return __n;}` +
-          `get['__nativeRows'](){${fplHook}${__expose ? `try{${__expose}}catch(__e){}` : ''}`);
+          `let __r=window.__topskyBuild(this,__n,{'types':${use('types') || 'null'}});if(__r)return __r;}}catch(__e){}return __n;}` +
+          `get['__nativeRows'](){`);
     }
 
     // 2) Observer: 24Scope ignores every click on a tag while you observe. With the preview on (observer
@@ -1109,11 +1130,11 @@
     // 3) EuroScope style: no grey background and no box on the hovered tag; a thin box in the tag colour
     //    around the tag of the selected aircraft instead (the box around the item under the cursor stays).
     {
-      const selExpr = (tag) => (SETTINGS.selectedBox && selVar) ? `${selVar}['value']===${tag}['aircraft']` : 'false';
+      const selExpr = (tag) => (SETTINGS.selectedBox && selVar) ? `(${use('sel')}||{})['value']===${tag}['aircraft']` : 'false';
       // VATUK: a dark blue box behind the hovered tag, and the vSMR blue / red box behind ground tags.
       const gnd = (tag) => `(window.__vatukGndBg&&window.__vatukGndBg(${tag}))`;
       apply('tag box: ' + (VATUK ? 'VATUK boxes' : 'selected aircraft, none on hover'),
-        /if\(([\w$]+)\['layout'\]=([\w$]+),\1\['expanded'\]\)\{(let \{[^{}]*\}=\2\['bounds'\];)([\w$]+)\['fillStyle'\]=[\w$]+,\4\['fillRect'\]\(([^()]*)\),\4\['lineWidth'\]=0x1,\4\['strokeStyle'\]=[\w$]+,(\4\['strokeRect'\]\([^()]*\));/,
+        /if\(([\w$]+)\['layout'\]=([\w$]+),\1\['expanded'\]\)\{(let \{[^{}]*\}=\2\['bounds'\];)([\w$]+)\['fillStyle'\]=[^;,]+,\4\['fillRect'\]\(([^()]*)\),\4\['lineWidth'\]=0x1,\4\['strokeStyle'\]=[^;,]+,(\4\['strokeRect'\]\([^()]*\));/,
         (m, tag, lay, bounds, ctx, rect, stroke) =>
           `if(${tag}['layout']=${lay},(${tag}['expanded']||${selExpr(tag)}${VATUK ? '||' + gnd(tag) : ''})){${bounds}` +
           (VATUK
@@ -1159,10 +1180,10 @@
     {
       const k = JSON.stringify(SETTINGS.groundTagFontScale || 1);
       apply('ground tags: font size (layout)',
-        /(\{\s*indicators:[\w$]+,\s*rows:[\w$]+\s*\}=([\w$]+)\['rows'\],([\w$]+)=)([\w$]+\['get'\]\('Interface','tagFontSize'\))/,
-        (m, head, tag, size, get) => `${head}(window.__tagOnGround=!!${tag}['aircraft']['isOnGround'],window.__tagFontPx=Math.round(${get}*(window.__tagOnGround?${k}:1)))`);
+        /(\{\s*indicators:[\w$]+,\s*rows:[\w$]+\s*\}=([\w$]+)\['rows'\],(?:[\w$]+=[\w$]+\['value'\]\['traffic'\],)?([\w$]+)=)((?:[\w$]+\?\.\['labelFontSize'\]\?\?)?[\w$]+\['get'\]\('Interface','tagFontSize'\))/,
+        (m, head, tag, size, get) => `${head}(window.__tagOnGround=!!${tag}['aircraft']['isOnGround'],window.__tagFontPx=Math.round((${get})*(window.__tagOnGround?${k}:1)))`);
       apply('ground tags: font size (text)',
-        /([\w$]+\['font'\]=)([\w$]+\['get'\]\('Interface','tagFontSize'\))(\+'px(?:\\x20| )'\+[\w$]+\(\);for\(let [\w$]+ of [\w$]+\['segments'\]\))/,
+        /([\w$]+\['font'\]=)(\((?:[\w$]+\?\.\['labelFontSize'\]\?\?)?[\w$]+\['get'\]\('Interface','tagFontSize'\)\)|[\w$]+\['get'\]\('Interface','tagFontSize'\))(\+'px(?:\\x20| )'\+[\w$]+\(\);for\(let [\w$]+ of [\w$]+\['segments'\]\))/,
         (m, head, get, rest) => `${head}(window.__tagFontPx||${get})${rest}`);
     }
     // 3d) More rows in the tag lists and menus before they scroll.
@@ -1192,17 +1213,17 @@
     //     Active = the arrival runways set in the station configuration; when none are set there, the arrival
     //     runways of the ATIS; when that gives none either, all runways (as 24Scope does).
     if (SETTINGS.euroscopeValueLists) {
-      const cfg = find(/\[''\s*,\s*\.\.\.([\w$]+)\['getDepartureRunways'\]\(/);
-      const atis = src.match(/([\w$]+)=([\w$]+)\['get'\]\(([\w$]+)\['arriving'\]\),[\w$]+=\(\1\?([\w$]+)\(\3\['arriving'\],\1\['content'\]\)\?\.\['arr'\]:null\)\?\?\[\]/);
-      const atisMap = atis && atis[2], atisParse = atis && atis[4];
+      const cfg = share('rwyConfig', /\[''\s*,\s*\.\.\.([\w$]+)\['getDepartureRunways'\]\(/);
+      const ATIS_RE = /([\w$]+)=([\w$]+)\['get'\]\(([\w$]+)\['arriving'\]\),[\w$]+=\(\1\?([\w$]+)\(\3\['arriving'\],\1\['content'\]\)\?\.\['arr'\]:null\)\?\?\[\]/;
+      const atisMap = share('atisMap', ATIS_RE, 2), atisParse = share('atisParse', ATIS_RE, 4);
       report.push(`info   arrival runways config=${cfg} atis=${atisMap}/${atisParse}`);
       apply('CA runway list: active arrival runways only',
         /function ([\w$]+)\(([\w$]+)\)\{return\(([\w$]+)\[\2\['flightplan'\]\?\.\['arriving'\]\?\?''\]\?\?\[\]\)\['map'\]\(([\w$]+)=>\4\['runway'\]\)\['sort'\]\(\);\}/,
         (m, fn, ac, table, r) =>
           `function ${fn}(${ac}){let __apt=${ac}['flightplan']?.['arriving']??'',` +
           `__all=(${table}[__apt]??[])['map'](${r}=>${r}['runway'])['sort'](),__act=[];` +
-          `try{${cfg ? `if(typeof ${cfg}['getArrivalRunways']==='function')__act=${cfg}['getArrivalRunways'](__apt)||[];` : ''}` +
-          `${atisMap && atisParse ? `if(!__act['length']){let __a=${atisMap}['get'](__apt);__act=(__a?${atisParse}(__apt,__a['content'])?.['arr']:null)??[];}` : ''}` +
+          `try{${cfg ? `if(typeof ${use('rwyConfig')}['getArrivalRunways']==='function')__act=${use('rwyConfig')}['getArrivalRunways'](__apt)||[];` : ''}` +
+          `${atisMap && atisParse ? `if(!__act['length']){let __a=${use('atisMap')}['get'](__apt);__act=(__a?${use('atisParse')}(__apt,__a['content'])?.['arr']:null)??[];}` : ''}` +
           `}catch(__e){__act=[];}` +
           `let __f=__all['filter'](__x=>__act['includes'](__x));return __f['length']?__f:__all;}`);
     }
@@ -1210,7 +1231,7 @@
     // 3b) Ground: aircraft icons in groundIconColor (the tag items carry their own colours).
     if (SETTINGS.groundTags && SETTINGS.groundIconColor) {
       apply('ground icon colour',
-        /([\w$]+)\(([\w$]+)\['aircraftType'\],([\w$]+)\['value'\]\['radar'\]\['primaryColor'\]\):null/,
+        /([\w$]+)\(([\w$]+)\['aircraftType'\],(?:[\w$]+\?\.\['iconColour'\]\?\?)?([\w$]+)\['value'\]\['radar'\]\['primaryColor'\]\):null/,
         (m, fn, ac) => `${fn}(${ac}['aircraftType'],(window.__gndIconCol&&window.__gndIconCol(${ac}))||${JSON.stringify(SETTINGS.groundIconColor)}):null`);
     }
 
@@ -1240,7 +1261,10 @@
     if (SETTINGS.sectorLines) {
       const c = JSON.stringify(SETTINGS.sectorLines.color);
       const d = JSON.stringify(SETTINGS.sectorLines.dash);
-      apply('dashed sector lines',
+      const SECT_RE = /([\w$]+)\['strokeStyle'\]=[\w$]+\?\.\['boundaryColour'\]\?\?'white',\1\['lineWidth'\]=[^;]*?\1\['setLineDash'\]\([\w$]+\([\w$]+\?\.\['boundaryDash'\]\)\);/;
+      if (findIn(SECT_RE)) apply('dashed sector lines', SECT_RE,
+        (m, ctx) => `${ctx}['strokeStyle']=${c},${ctx}['lineWidth']=0x1,${ctx}['setLineDash'](${d});`);
+      else apply('dashed sector lines',
         /(\w+)\['strokeStyle'\]='white';(for\(let (\w+) of \w+\)\{for\(let (\w+)=0x0;\4<\3\['length'\];\4\+\+\)\{[^}]*\}\1\['stroke'\]\(\);\})\}\}/,
         (m, ctx, loop) =>
           `${ctx}['save'](),${ctx}['strokeStyle']=${c},${ctx}['lineWidth']=0x1,${ctx}['setLineDash'](${d});${loop}${ctx}['restore']();}}`);
@@ -1267,10 +1291,8 @@
       const crossCol = JSON.stringify(SETTINGS.headingTool.crossColor);
       const crossBorderCol = JSON.stringify(SETTINGS.headingTool.crossBorderColor);
       const free = (v) => `(!${v}['startAircraftPlayername']&&!${v}['endAircraftPlayername'])`;
-      const qdmArg = (src.match(/function \w+\(\w+,(\w+)\)\{let \{mapStartPos:/) || [])[1];
-      apply('heading tool line',
-        /function ([\w$]+)\((\w+),(\w+)\)\{let \{startPos:(\w+),endPos:(\w+)\}=([\w$]+)\(\3\),(\w+)=([\w$]+)\(\3\);\2\['strokeStyle'\]=!\3\['startAircraftPlayername'\]&&!\3\['endAircraftPlayername'\]\?([\w$]+)\['value'\]\['radar'\]\['primaryColor'\]:[\w$]+\(\9\['value'\]\['radar'\]\['primaryColor'\]\)\['darken'\]\(0x32\)\['toHexString'\]\(\),\2\['beginPath'\]\(\),(\7\?.*?\['stroke'\]\(\));\}/,
-        (m, fn, ctx, v, s, e, get, pts, ptsFn, u, path) =>
+      const qdmArg = find(/function [\w$]+\([\w$]+,([\w$]+)\)\{let \{mapStartPos:/);
+      const toolLine = (fn, ctx, v, s, e, get, pts, ptsFn, path) =>
           `function ${fn}(${ctx},${v}){let {startPos:${s},endPos:${e}}=${get}(${v}),${pts}=${ptsFn}(${v});` +
           (VATUK || VATGER ? `try{window.__vatukLine={s:{x:${s}['x'],y:${s}['y']},e:{x:${e}['x'],y:${e}['y']},m:${ctx}['getTransform'](),free:${free(v)},pn:${v}['startAircraftPlayername']||${v}['endAircraftPlayername']||null,t:Date.now()};}catch(__x){}` : '') +
           `${ctx}['save'](),${ctx}['strokeStyle']=${free(v)}?${q}:${c},${ctx}['lineWidth']=0x1,${ctx}['setLineDash'](${VATUK ? JSON.stringify(V.toolDash || [3, 4]) : '[]'}),` +
@@ -1285,24 +1307,29 @@
               `${ctx}['strokeStyle']=${crossCol},${ctx}['lineWidth']=${cw},${ctx}['beginPath'](),` +
               `${ctx}['moveTo'](${e}['x']-${arm},${e}['y']),${ctx}['lineTo'](${e}['x']+${arm},${e}['y']),` +
               `${ctx}['moveTo'](${e}['x'],${e}['y']-${arm}),${ctx}['lineTo'](${e}['x'],${e}['y']+${arm}),${ctx}['stroke']();}`) +
-          `${ctx}['restore']();}`);
+          `${ctx}['restore']();}`;
+      const TOOL_RE = /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{let \{startPos:([\w$]+),endPos:([\w$]+)\}=([\w$]+)\(\3\),([\w$]+)=([\w$]+)\(\3\),[\w$]+=[\w$]+\['value'\]\['qdm'\];\2\['save'\]\(\),\2\['strokeStyle'\]=[^;]*?\2\['beginPath'\]\(\),(\7\?.*?\['stroke'\]\(\)),\2\['restore'\]\(\);\}/;
+      if (findIn(TOOL_RE)) apply('heading tool line', TOOL_RE, (m, fn, ctx, v, s, e, get, pts, ptsFn, path) => toolLine(fn, ctx, v, s, e, get, pts, ptsFn, path));
+      else apply('heading tool line',
+        /function ([\w$]+)\((\w+),(\w+)\)\{let \{startPos:(\w+),endPos:(\w+)\}=([\w$]+)\(\3\),(\w+)=([\w$]+)\(\3\);\2\['strokeStyle'\]=!\3\['startAircraftPlayername'\]&&!\3\['endAircraftPlayername'\]\?([\w$]+)\['value'\]\['radar'\]\['primaryColor'\]:[\w$]+\(\9\['value'\]\['radar'\]\['primaryColor'\]\)\['darken'\]\(0x32\)\['toHexString'\]\(\),\2\['beginPath'\]\(\),(\7\?.*?\['stroke'\]\(\));\}/,
+        (m, fn, ctx, v, s, e, get, pts, ptsFn, u, path) => toolLine(fn, ctx, v, s, e, get, pts, ptsFn, path));
       apply('heading tool label position',
         /([\w$]+)=([\w$]+)\['x'\]\+0xc,([\w$]+)=\2\['y'\]-0xc;/,
         (m, lx, e, ly) => `${lx}=${e}['x']+${arm * 3 + 6},${ly}=${e}['y']-${arm + 6};`);
       apply('vector tool label colour',
-        /([\w$]+)\['fillStyle'\]=[\w$]+\['value'\]\['radar'\]\['primaryColor'\],\1\['fillText'\]\(([\w$]+),([\w$]+),([\w$]+)\),\1\['restore'\]\(\);return;\}/,
+        new RegExp("([\\w$]+)\\['fillStyle'\\]=" + COL + ",\\1\\['fillText'\\]\\(([\\w$]+),([\\w$]+),([\\w$]+)\\),\\1\\['restore'\\]\\(\\);return;\\}"),
         (m, ctx, t, x, y) => `${ctx}['fillStyle']=${c},${ctx}['fillText'](${VATGER ? `(window.__vatgerQdmText?window.__vatgerQdmText(${t}):${t})` : t},${x},${y}),${ctx}['restore']();return;}`);
       apply('heading tool end labels colour',
-        /(\w+)\['fillStyle'\]=(\w+)\['value'\]\['radar'\]\['primaryColor'\],\1\['font'\]=(\w+)\['get'\]\('Interface','qdmFontSize'\)/,
-        (m, ctx, u, h) => `${ctx}['fillStyle']=${q},${ctx}['font']=${h}['get']('Interface','qdmFontSize')`);
+        new RegExp("([\\w$]+)\\['fillStyle'\\]=" + COL + ",\\1\\['font'\\]=(?=\\(?(?:[\\w$]+\\['value'\\]\\['qdm'\\]\\?\\.\\['fontSize'\\]\\?\\?)?[\\w$]+\\['get'\\]\\('Interface','qdmFontSize'\\))"),
+        (m, ctx) => `${ctx}['fillStyle']=${q},${ctx}['font']=`);
       apply('QDM end headings colour',
-        /(\w+)\['fillStyle'\]=(\w+)\['value'\]\['radar'\]\['primaryColor'\],\1\['fillText'\]\((\w+),(\w+),0x0\)/,
-        (m, ctx, u, txt, x) => `${ctx}['fillStyle']=${q},` +
+        new RegExp("([\\w$]+)\\['fillStyle'\\]=" + COL + ",\\1\\['fillText'\\]\\(([\\w$]+),([\\w$]+),0x0\\)"),
+        (m, ctx, txt, x) => `${ctx}['fillStyle']=${q},` +
           (VATUK ? `(window.__vatukLbl&&window.__vatukLbl(${ctx},${txt},${x},0x0,'end'))||` : '') +
           `${ctx}['fillText'](${txt},${x},0x0)`);
       apply('heading tool label colour',
-        /(\w+)\['fillStyle'\]=(\w+)\['value'\]\['radar'\]\['primaryColor'\],\1\['fillText'\]\((\w+),(\w+)\['x'\],\4\['y'\]\),\1\['restore'\]\(\);\}/,
-        (m, ctx, u, lbl, pos) => `${ctx}['fillStyle']=${qdmArg ? free(qdmArg) + '?' + q + ':' + c : c},` +
+        new RegExp("([\\w$]+)\\['fillStyle'\\]=" + COL + ",\\1\\['fillText'\\]\\(([\\w$]+),([\\w$]+)\\['x'\\],\\3\\['y'\\]\\),\\1\\['restore'\\]\\(\\);\\}"),
+        (m, ctx, lbl, pos) => `${ctx}['fillStyle']=${qdmArg ? free(qdmArg) + '?' + q + ':' + c : c},` +
           (VATUK && qdmArg ? `(${free(qdmArg)}&&window.__vatukLbl&&window.__vatukLbl(${ctx},${lbl},${pos}['x'],${pos}['y'],'mid'))||` : '') +
           `${ctx}['fillText'](${VATGER ? `(window.__vatgerQdmText?window.__vatgerQdmText(${lbl}):${lbl})` : lbl},${pos}['x'],${pos}['y']),${ctx}['restore']();}`);
     }
@@ -1314,20 +1341,20 @@
     //      shows while Ctrl is held. It now shows for Ctrl as well as for holding the AHDG field.
     //    Keep holding and move to draw a vector as usual. The press is detected by setupHold().
     if (SETTINGS.headingHold) {
-      const uVar = find(/([\w$]+)\['value'\]\['radar'\]\['primaryColor'\]/);
+      const uVar = () => (mods[cur].match(/([\w$]+)\['value'\]\['radar'\]\['primaryColor'\]/) || [])[1];   // in the file being patched
       // Line colour: the setting if given, otherwise the radar's own line colour (green), so it matches the track lines.
       const DUTCH = !VATUK && !VATGER;
-      const colExpr = DUTCH && SETTINGS.headingAssignedColor ? JSON.stringify(SETTINGS.headingAssignedColor)
+      const colExpr = () => DUTCH && SETTINGS.headingAssignedColor ? JSON.stringify(SETTINGS.headingAssignedColor)
         : VATUK && V.headingLineColor ? JSON.stringify(V.headingLineColor)
         : SETTINGS.headingHoldColor ? JSON.stringify(SETTINGS.headingHoldColor)
-        : (uVar ? `${uVar}['value']['radar']['primaryColor']` : "'#FFFFFF'");
+        : (uVar() ? `${uVar()}['value']['radar']['primaryColor']` : "'#FFFFFF'");
       if (vVar) {
         apply('heading-hold: draw heading lines',
           /(function [\w$]+\(([\w$]+)\)\{let \{ctx:([\w$]+)\}=[\w$]+;if\(\3===null\)return;if\([\w$]+\(\2\['aircraft'\]\)\|\|[\w$]+\(\2\['aircraft'\]\)\)\{\2\['layout'\]=null;return;\})/,
           (m, whole, tag, ctx) => `${whole}` +
             `if(window.__hdgHold&&window.__hdgHold['playername']===${tag}['aircraft']['playername']&&${tag}['aircraft']['controllerData']['assignedHeading']>0){try{` +
-            `let __a=${tag}['aircraft'],__p=${vVar}(__a['position']),__ap=__a['controllerData']['assignedHeading'],__hd=__a['heading'];` +
-            `${ctx}['save'](),${ctx}['strokeStyle']=${colExpr};` +
+            `let __a=${tag}['aircraft'],__p=${use('screen')}(__a['position']),__ap=__a['controllerData']['assignedHeading'],__hd=__a['heading'];` +
+            `${ctx}['save'](),${ctx}['strokeStyle']=${colExpr()};` +
             `let __ln=function(__h,__dash,__w,__c){${ctx}['beginPath'](),${ctx}['setLineDash'](__dash),${ctx}['lineWidth']=__w;if(__c)${ctx}['strokeStyle']=__c;` +
             `let __r=(__h-0x5a)*Math.PI/0xb4,__len=0x1388;${ctx}['moveTo'](__p['x'],__p['y']),${ctx}['lineTo'](__p['x']+Math.cos(__r)*__len,__p['y']+Math.sin(__r)*__len),${ctx}['stroke']();};` +
             `__ln(__ap,[],${JSON.stringify(SETTINGS.headingHoldAssignedWidth || 1.5)});` +
@@ -1337,10 +1364,10 @@
         report.push('FAILED heading-hold draw (screen helper not found)');
       }
       apply('heading-hold: 24Scope route (same as Ctrl)',
-        /,!([\w$]+)\)return;let ([\w$]+)=([\w$]+)\?\?([\w$]+)\['value'\];\2&&\2!==([\w$]+)&&([\w$]+)\(\2\);\}/,
-        (m, ctrl, ac, hovered, sel, own, draw) =>
-          `,!(${ctrl}||window.__hdgRoute&&window.__hdgRoute()))return;` +
-          `let ${ac}=(window.__hdgRoute&&window.__hdgRoute())||(${hovered}??${sel}['value']);${ac}&&${ac}!==${own}&&${draw}(${ac});}`);
+        /(,|if\()!([\w$]+)\)return;let ([\w$]+)=([\w$]+)\?\?([\w$]+)\['value'\];\3&&\3!==([\w$]+)&&([\w$]+)\(\3((?:,[^()]*)?)\);\}/,
+        (m, head, ctrl, ac, hovered, sel, own, draw, args) =>
+          `${head}!(${ctrl}||window.__hdgRoute&&window.__hdgRoute()))return;` +
+          `let ${ac}=(window.__hdgRoute&&window.__hdgRoute())||(${hovered}??${sel}['value']);${ac}&&${ac}!==${own}&&${draw}(${ac}${args});}`);
     }
 
     // 10) Tags that 24Scope hides (it has two checks for that in its tag drawing) stay visible for an airborne
@@ -1353,6 +1380,17 @@
           `if((__h1||__h2)&&!(window.__keepTag&&window.__keepTag(${tag},__h1?${f1}:${f2}))){${tag}['layout']=null;return;}}`);
     }
 
+    // 11) VATUK: 24Scope now draws the symbol and every history dot on its own, so the filled square and the
+    //     NODE trail (strokes at 45 degrees to the track) are asked for where it draws them.
+    if (VATUK && findIn(/'Hollow\\x20Square',0x0,0x0/)) {
+      apply('VATUK: filled position symbol',
+        /(\?\.\['icon'\]\?\?)'Hollow\\x20Square',0x0,0x0/, (m, head) => `${head}'Filled\\x20Square',0x0,0x0`);
+      apply('VATUK: history trail',
+        /for\(let ([\w$]+) of ([\w$]+)>0x0\?([\w$]+)\['trail'\]\['slice'\]\(-\2\):\[\]\)\{let ([\w$]+)=([\w$]+)\(\1\);([\w$]+)\(([\w$]+),/,
+        (m, dot, n, ac, p, toScreen, draw, ctx) =>
+          `if(${n}>0x0&&!${ac}['isOnGround']&&window.__vatukTrail&&window.__vatukTrail(${ctx},${ac}['trail']['slice'](-${n})['map'](__d=>${toScreen}(__d))))${n}=0x0;` + m);
+    }
+
     // Expose 24Scope's station -> frequency map (built for the Station List), for the sector indicator.
     if (SETTINGS.siStationCode !== false) {
       apply('station frequency map',
@@ -1360,7 +1398,17 @@
         (m, head, stn, freq, idx) => `${head}(window.__stationFreq=${freq})${idx}`);
     }
 
-    return { src, report };
+    // Hand the shared variables over at the end of their own file. They are read when needed (getters), because
+    // the files load after each other.
+    for (const [key, r] of Object.entries(refs)) {
+      mods[r.mod] += `\n;try{(window.__tsRef=window.__tsRef||{}),Object.defineProperty(window.__tsRef,'${key}',{'configurable':true,'get':()=>{try{return ${r.v};}catch(__e){return undefined;}}});}catch(__e){}`;
+    }
+    window.__tsRef = window.__tsRef || {};
+    for (const [name, key] of [['__acTable', 'acTable'], ['__pilots', 'pilots'], ['__setStandFn', 'setStand'], ['__toScreen', 'screen'], ['__stationFreq', 'stationFreq']]) {
+      if (refs[key]) Object.defineProperty(window, name, { configurable: true, get: () => window.__tsRef[key], set: () => {} });
+    }
+
+    return { src: mods[names[0]], mods, report };
   }
   // Called for a tag 24Scope wants to hide: true keeps it.
   const hiddenLogged = new Set();
@@ -1565,6 +1613,7 @@
       ctx.restore();
       begin.call(ctx);
     };
+    window.__vatukTrail = (ctx, pts) => { drawTrail(ctx, pts.map((p) => [p.x, p.y])); return true; };
     P.beginPath = function () { this.__vDots = null; return begin.apply(this, arguments); };
     P.arc = function (x, y, r) {
       if (r > 0 && r <= 1.6) (this.__vDots || (this.__vDots = [])).push([x, y]);
@@ -2639,6 +2688,25 @@
   //     is loaded once without the script.
   const BUNDLE_RE = /\/assets\/index-[\w-]+\.js(?:[?#]|$)/;
 
+  // The main file and every file it (indirectly) imports: { file name: source text }, main file first.
+  async function fetchChunks(base, main) {
+    const get = async (name) => {
+      const r = await fetch(base + name);
+      if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
+      return r.text();
+    };
+    const files = { [main]: await get(main) };
+    let todo = [main];
+    while (todo.length) {
+      const next = new Set();
+      for (const n of todo) for (const m of files[n].matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)(['"`])\.\/([\w.-]+\.js)\1/g)) if (!(m[2] in files)) next.add(m[2]);
+      todo = [...next];
+      const texts = await Promise.all(todo.map(get));
+      todo.forEach((n, i) => { files[n] = texts[i]; });
+    }
+    return files;
+  }
+
   async function run() {
     window.stop();
     installTheme();
@@ -2657,15 +2725,32 @@
 
     let moduleUrl = bundleUrl;
     let report = null;
+    let importMap = null;
     try {
-      const original = await fetch(bundleUrl).then((r) => r.text());
-      const patched = patchBundle(original);
-      report = patched.report;
       const base = new URL('./', bundleUrl).href;
-      // Sibling chunks import relatively; make them absolute so the blob: module can resolve them.
-      const fixed = patched.src.replace(/(from\s*|import\s*\(\s*)(['"])\.\//g, `$1$2${base}`);
-      moduleUrl = URL.createObjectURL(new Blob([fixed], { type: 'text/javascript' }));
+      const main = new URL(bundleUrl).pathname.split('/').pop();
+      const files = await fetchChunks(base, main);
+      const patched = patchBundle(files);
+      report = patched.report;
+      // The files import each other (also in circles), so they cannot point at each other's blob: address
+      // directly. They import by name ("topsky/<file>") and an import map tells the browser where each one is.
+      const IMPORT_RE = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)(['"`])\.\/([\w.-]+\.js)\2/g;
+      const imports = {};
+      for (const [name, text] of Object.entries(patched.mods)) {
+        if (name !== main && text === files[name] && text.search(IMPORT_RE) < 0) { imports['topsky/' + name] = base + name; continue; }   // untouched: the original file
+        const fixed = text
+          .replace(IMPORT_RE, (m, head, q, file) => files[file] ? `${head}${q}topsky/${file}${q}` : `${head}${q}${base}${file}${q}`)
+          .replace(/\bimport\.meta\.resolve\(/g, `((__s)=>new URL(__s,${JSON.stringify(bundleUrl)}).href)(`)
+          .replace(/\bimport\.meta\.url\b/g, JSON.stringify(base + name));
+        imports['topsky/' + name] = URL.createObjectURL(new Blob([fixed], { type: 'text/javascript' }));
+      }
+      if (Object.keys(files).length > 1) {
+        if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) throw new Error('this browser is too old (no import maps)');
+        importMap = { imports };
+      }
+      moduleUrl = imports['topsky/' + main];
     } catch (e) {
+      report = null; importMap = null; moduleUrl = bundleUrl;
       console.error(LOG + ' patch failed, loading the original bundle instead', e);
     }
 
@@ -2693,6 +2778,12 @@
       old.replaceWith(fresh);
     });
 
+    if (importMap) {
+      const im = document.createElement('script');
+      im.type = 'importmap';
+      im.textContent = JSON.stringify(importMap);
+      document.head.appendChild(im);
+    }
     const s = document.createElement('script');
     s.type = 'module';
     s.src = moduleUrl;
